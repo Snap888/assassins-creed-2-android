@@ -29,8 +29,6 @@ import java.util.zip.ZipInputStream;
  * same size are kept, so an interrupted import continues where it stopped.
  */
 final class GameImporter {
-    /** AssassinsCreedIIGame.exe the code was recompiled from (PC Steam). */
-    static final String EXE_SHA256 = "a4ba454b0e2a9190a42db631574b694cc0dbdcec750106c1b0364b70a6e4d17e";   // AssassinsCreedIIGame.exe, Steam
     static final String MARKER = ".import-ok";
 
     interface Progress { void update(String file, long done, long total, long bytesPerSecond); }
