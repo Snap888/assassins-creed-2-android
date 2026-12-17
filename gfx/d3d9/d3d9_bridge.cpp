@@ -75,6 +75,7 @@ std::map<IUnknown*,uint32_t> addresses;
 // NOOVERWRITE "from the current offset to the end", which used to copy the whole tail in and out.
 struct BufferShadow{uint32_t guest=0,size=0;std::vector<uint8_t> mirror;std::vector<uint64_t> valid;};  // valid: 1 bit per 64 B, 1 word per 4 KB
 std::unordered_map<uint32_t,BufferShadow> bufferShadows;
+static std::atomic<uint32_t> g_cube_texture_create_count{0};
 struct LockStats{uint64_t ns=0,bytesIn=0,bytesOut=0;uint32_t locks=0,shadowLocks=0;}lockStats;
 extern "C" void acBridgeLockStats(uint64_t* ns,uint64_t* bytesIn,uint64_t* bytesOut,uint32_t* locks,uint32_t* shadowLocks){
     *ns=lockStats.ns;*bytesIn=lockStats.bytesIn;*bytesOut=lockStats.bytesOut;*locks=lockStats.locks;*shadowLocks=lockStats.shadowLocks;lockStats=LockStats{};
@@ -446,7 +447,9 @@ uint32_t dispatchGuestD3D9(uint32_t token,const uint32_t* args,uint32_t* argumen
         case 25:{*argumentCount=8;if(args[7])throw std::runtime_error("Shared cube handle pending");if(!args[6])return D3DERR_INVALIDCALL;
             auto original=static_cast<D3DFORMAT>(args[4]),format=nativeTextureFormat(device,original,args[3],D3DRTYPE_CUBETEXTURE);IDirect3DCubeTexture9* texture=nullptr;
             HRESULT status=device->CreateCubeTexture(args[1],args[2],args[3],format,static_cast<D3DPOOL>(args[5]),&texture,nullptr);
-            NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"D3D9","D3D9 CreateCubeTexture edge=%u levels=%u usage=%08x format=%u nativeFormat=%u pool=%u status=%08x output=%08x",args[1],args[2],args[3],unsigned(original),unsigned(format),args[5],uint32_t(status),args[6]);
+            uint32_t cubeSeq=g_cube_texture_create_count.fetch_add(1,std::memory_order_relaxed)+1;
+            if(cubeSeq<=8||(cubeSeq%64)==0)
+                NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"D3D9","CreateCubeTexture #%u edge=%u levels=%u usage=%08x format=%u nativeFormat=%u pool=%u status=%08x output=%08x",cubeSeq,args[1],args[2],args[3],unsigned(original),unsigned(format),args[5],uint32_t(status),args[6]);
             uint32_t address=SUCCEEDED(status)?wrap(texture,Kind::Cube):0;
             if(address&&format!=original)objects.at(address).compressed.texture=std::make_shared<CompressedTexture>(original,args[1],args[1],texture->GetLevelCount(),6);
             write(args[6],address);return status;}
