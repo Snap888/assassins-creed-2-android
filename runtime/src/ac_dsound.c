@@ -314,7 +314,7 @@ static void aa_err(AAudioStream *s, void *u, aaudio_result_t err) {
     if (err == AAUDIO_ERROR_TIMEOUT) g_aa_use_none = 1;
     g_aa_restart = 1;                                    /* closing here is not allowed: the supervisor does it */
 }
-static int open_output_mode(int use_none) {
+static int open_output_mode(int use_none, int exclusive) {
     AAudioStreamBuilder *bld = NULL; AAudioStream *st = NULL;
     if (AAudio_createStreamBuilder(&bld) != AAUDIO_OK) return 0;
     AAudioStreamBuilder_setDirection(bld, AAUDIO_DIRECTION_OUTPUT);
@@ -322,7 +322,8 @@ static int open_output_mode(int use_none) {
     AAudioStreamBuilder_setChannelCount(bld, 2);
     AAudioStreamBuilder_setSampleRate(bld, MIX_RATE);
     AAudioStreamBuilder_setPerformanceMode(bld, use_none ? AAUDIO_PERFORMANCE_MODE_NONE : AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
-    if (use_none) AAudioStreamBuilder_setFramesPerDataCallback(bld, 480); /* 10 ms callbacks: never pull 80 ms bursts from DARE's 90 ms ring */
+    AAudioStreamBuilder_setSharingMode(bld, exclusive ? AAUDIO_SHARING_MODE_EXCLUSIVE : AAUDIO_SHARING_MODE_SHARED);
+    if (use_none) AAudioStreamBuilder_setFramesPerDataCallback(bld, 480); /* 10 ms callbacks for compatibility fallback */
     AAudioStreamBuilder_setUsage(bld, AAUDIO_USAGE_GAME);
     AAudioStreamBuilder_setContentType(bld, AAUDIO_CONTENT_TYPE_MUSIC);
     AAudioStreamBuilder_setDataCallback(bld, aa_cb, NULL);
@@ -332,36 +333,34 @@ static int open_output_mode(int use_none) {
     if (!ok) return 0;
     int32_t burst = AAudioStream_getFramesPerBurst(st);
     int32_t cap = AAudioStream_getBufferCapacityInFrames(st);
-    /* Keep the device queue short: the previous 2400-frame floor added 50 ms
-     * of avoidable latency at 48 kHz. Three hardware bursts provide modest
-     * scheduling headroom without masking real underruns with a long queue. */
-    /* AC2's guest audio producer can be delayed by long game frames and the
-     * serialized guest-machine lock. A 3-burst queue (6 ms on this device)
-     * is too small to absorb those stalls even when the AAudio xrun counter
-     * remains zero. Target ~24 ms, with a 16 ms floor, bounded by device capacity. */
-    int32_t want = burst > 0 ? burst * 8 : 1152;
-    int32_t min_want = burst > 0 ? burst * 6 : 768;
-    if (want < 1152) want = 1152;
-    if (min_want < 768) min_want = 768;
+    /* Keep hardware latency low. Prefer a short 4-burst queue; exclusive
+     * MMAP/direct paths generally need less buffering than shared mixer paths. */
+    int32_t want = burst > 0 ? burst * (exclusive ? 4 : 5) : 384;
+    int32_t min_want = burst > 0 ? burst * 3 : 288;
     if (want < min_want) want = min_want;
     if (cap > 0 && want > cap) want = cap;
     int32_t actual = AAudioStream_setBufferSizeInFrames(st, want);
     if (AAudioStream_requestStart(st) != AAUDIO_OK) { AAudioStream_close(st); return 0; }
     g_aa = st;
     g_aa_last_cb = ds_now_ns();
-    TM_INFO("DirectSound: AAudio output %d Hz stereo float (mode=%s burst=%d buf=%d cap=%d)",
-            AAudioStream_getSampleRate(st), use_none ? "NONE" : "LOW_LATENCY", burst,
-            actual, cap);
+    int32_t actual_perf = AAudioStream_getPerformanceMode(st);
+    int32_t actual_sharing = AAudioStream_getSharingMode(st);
+    TM_INFO("DirectSound: AAudio output %d Hz stereo float (requested=%s/%s actual=%s/%s burst=%d buf=%d cap=%d callback=%d)",
+            AAudioStream_getSampleRate(st), use_none ? "NONE" : "LOW_LATENCY",
+            exclusive ? "EXCLUSIVE" : "SHARED",
+            actual_perf == AAUDIO_PERFORMANCE_MODE_LOW_LATENCY ? "LOW_LATENCY" :
+                actual_perf == AAUDIO_PERFORMANCE_MODE_POWER_SAVING ? "POWER_SAVING" : "NONE",
+            actual_sharing == AAUDIO_SHARING_MODE_EXCLUSIVE ? "EXCLUSIVE" : "SHARED",
+            burst, actual, cap, AAudioStream_getFramesPerDataCallback(st));
     return 1;
 }
 static int open_output(void) {
-    /* Prefer LOW_LATENCY (4 ms bursts = 192 frames) so callbacks stay small relative to
-     * DARE's 90 ms ring buffer (mode=NONE on Android 17 gives 80 ms / 3844-frame bursts
-     * that drain almost the entire ring per callback -> heavy underruns/echoes, #6). */
-    /* Keep the supervisor or timeout fallback across stream reopens. */
-    if (!g_aa_use_none && open_output_mode(0)) return 1;
+    /* Prefer exclusive LOW_LATENCY (MMAP/direct when supported), then shared
+     * LOW_LATENCY. Fall back to shared NONE only when Android rejects both. */
+    if (!g_aa_use_none && open_output_mode(0, 1)) return 1;
+    if (!g_aa_use_none && open_output_mode(0, 0)) return 1;
     g_aa_use_none = 1;
-    return open_output_mode(1);
+    return open_output_mode(1, 0);
 }
 static void *supervisor_main(void *arg) {
     (void)arg;
