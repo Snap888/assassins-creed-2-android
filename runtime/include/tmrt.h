@@ -52,6 +52,7 @@ void     tm_measure_machine_wait(void); /* enable for the calling thread */
 int      tm_diag_on(void);                         /* TM_FRAME_LOG=<ms>: long-frame diagnostics */
 void     tm_diag_add(int kind, uint64_t ns);       /* 0 machine wait, 1 file reads (per thread) */
 uint64_t tm_diag_take(int kind);
+void     tm_machine_stats_take(uint64_t *wait_ns, uint64_t *hold_ns, uint32_t *waits, uint32_t *holds);
 void     tm_input_mouse(float nx, float ny, int buttons, int wheel);   /* input.c: 0..1 over the surface */
 void     tm_input_mouse_state(uint8_t *out, uint32_t cb);
 int      tm_input_mouse_events(uint32_t *ofs, uint32_t *data, uint32_t *time, uint32_t *seq, int max, int remove);
