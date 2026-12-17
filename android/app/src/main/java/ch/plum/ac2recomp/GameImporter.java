@@ -79,7 +79,9 @@ final class GameImporter {
             boolean entryExecutable = false, hasText = false;
             for (int i = 0; i < sections; i++) {
                 int p = table + i * 40;
-                String name = new String(h, p, 8, java.nio.charset.StandardCharsets.US_ASCII).replace("\\0", "");
+                int nameLen = 0;
+                while (nameLen < 8 && h[p + nameLen] != 0) nameLen++;
+                String name = new String(h, p, nameLen, java.nio.charset.StandardCharsets.US_ASCII);
                 long virtualSize = le32(h, p + 8) & 0xffffffffL;
                 long virtualAddress = le32(h, p + 12) & 0xffffffffL;
                 long rawSize = le32(h, p + 16) & 0xffffffffL;
