@@ -5,7 +5,7 @@
 # offline Orbit R2 + ServerBox shim, custom Win32/DirectSound/XInput runtime, DXVK-Native
 # D3D9->Vulkan, and localized Android Launcher UI). Users supply their own legally owned
 # PC Steam Assassin's Creed II folder or ZIP on device at runtime.
-name: Build Lazy JIT APK (Clean-Room)
+name: Build APK (mod branch — Lazy JIT)
 
 on:
   push:
@@ -25,6 +25,11 @@ on:
         required: false
         default: 'v0.1.2-lazy'
 
+
+concurrency:
+  group: ac2-mod-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -35,6 +40,12 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Verify build environment
+        run: |
+          docker --version
+          python3 --version
+          git --version
 
       - name: Run clean-tree audit (zero copyrighted game bytes)
         run: python3 tools/audit_clean_tree.py
