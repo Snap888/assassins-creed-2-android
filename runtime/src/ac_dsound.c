@@ -71,8 +71,8 @@ typedef struct ds_buffer {
     int primary;
     uint32_t flags;
     ds_data *data;
-    uint16_t channels, bits, block;
-    uint32_t rate, frequency;
+    uint16_t channels, bits, block, format_tag;
+    uint32_t rate, frequency, avg_bytes;
     int32_t volume, pan;            /* hundredths of dB, -10000..0 / -10000..10000 */
     double pos;                     /* play position in frames */
     int playing, looping;
@@ -618,12 +618,44 @@ static void ds_QueryInterface(void) {
 static void ds_AddRef(void) { RET(tm_com_addref(ARG(0)), 1); }
 static void ds_Release(void) { RET(tm_com_release(ARG(0), ds_destroy), 1); }
 static int parse_format(uint32_t wfx, ds_buffer *b) {
-    if (!wfx) return 0;
-    uint16_t tag = rd16(wfx), ch = rd16(wfx + 2), bits = rd16(wfx + 14);
+    static const uint8_t pcm_subformat[16] = {
+        0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00,
+        0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71
+    };
+    if (!wfx || !tm_mem_readable(wfx, 16)) return 0;
+
+    uint16_t tag = rd16(wfx);
+    uint16_t ch = rd16(wfx + 2);
+    uint16_t bits = rd16(wfx + 14);
     uint32_t rate = rd32(wfx + 4);
-    if (tag != 1 && tag != 0xFFFE) return 0;
-    if ((ch != 1 && ch != 2) || (bits != 8 && bits != 16) || rate < 100 || rate > 200000) return 0;
-    b->channels = ch; b->bits = bits; b->block = (uint16_t)(ch * bits / 8); b->rate = b->frequency = rate;
+    uint16_t block = rd16(wfx + 12);
+    uint32_t avg = rd32(wfx + 8);
+
+    if (tag == 0xFFFE) {
+        /* WAVEFORMATEXTENSIBLE is a 18-byte WAVEFORMATEX plus a 22-byte
+         * extension. Never interpret an arbitrary subformat as integer PCM. */
+        if (!tm_mem_readable(wfx, 40) || rd16(wfx + 16) < 22) return 0;
+        uint16_t valid_bits = rd16(wfx + 18);
+        if (valid_bits != bits || memcmp(G2H(wfx + 24), pcm_subformat, sizeof pcm_subformat) != 0)
+            return 0;
+    } else if (tag != 1) {
+        return 0;
+    }
+
+    if ((ch != 1 && ch != 2) || (bits != 8 && bits != 16) ||
+        rate < 8000 || rate > 192000) return 0;
+
+    uint16_t expected_block = (uint16_t)(ch * bits / 8);
+    if (block != expected_block) return 0;
+    uint32_t expected_avg = rate * (uint32_t)expected_block;
+    if (avg && avg != expected_avg)
+        TM_WARN("DirectSound: WAVE avgBytesPerSec mismatch tag=%04X reported=%u expected=%u (using sample rate/block align)",
+                tag, avg, expected_avg);
+
+    b->format_tag = tag;
+    b->channels = ch; b->bits = bits; b->block = expected_block;
+    b->rate = b->frequency = rate;
+    b->avg_bytes = expected_avg;
     return 1;
 }
 static void ds_CreateSoundBuffer(void) {
@@ -635,7 +667,7 @@ static void ds_CreateSoundBuffer(void) {
     ds_buffer *b = calloc(1, sizeof *b);
     b->flags = flags | DSBCAPS_LOCSOFTWARE; b->min_dist = 1.0f; b->max_dist = 1e9f;
     if (flags & DSBCAPS_PRIMARYBUFFER) {
-        b->primary = 1; b->channels = 2; b->bits = 16; b->block = 4; b->rate = b->frequency = 44100;
+        b->primary = 1; b->channels = 2; b->bits = 16; b->block = 4; b->rate = b->frequency = 44100; b->format_tag = 1; b->avg_bytes = 44100u * 4u;
         wr32(out, new_iface(&c_buf, b));
         RET(DS_OK, 4);
     }
@@ -657,7 +689,7 @@ static void ds_CreateSoundBuffer(void) {
     pthread_mutex_unlock(&g_ds.mu);
     if (slot < 0) { tm_gfree(b->data->va); free(b->data->pcm); free(b->data); free(b); TM_WARN("DirectSound: out of voices"); RET(DSERR_OUTOFMEMORY, 4); }
     wr32(out, new_iface(&c_buf, b));
-    TM_INFO("DirectSound: CreateSoundBuffer flags=%08X bytes=%u rate=%uHz freq=%uHz ch=%u bits=%u block=%u duration=%.1fms handle=%08X", flags, bytes, b->rate, b->frequency, b->channels, b->bits, b->block, (double)(bytes / b->block) * 1000.0 / (double)b->rate, rd32(out));
+    TM_INFO("DirectSound: CreateSoundBuffer flags=%08X bytes=%u tag=%04X rate=%uHz freq=%uHz ch=%u bits=%u block=%u avg=%u duration=%.1fms handle=%08X", flags, bytes, b->format_tag, b->rate, b->frequency, b->channels, b->bits, b->block, b->avg_bytes, (double)(bytes / b->block) * 1000.0 / (double)b->rate, rd32(out));
     RET(DS_OK, 4);
 }
 static void ds_GetCaps(void) {
@@ -724,11 +756,12 @@ static void b_GetCurrentPosition(void) {
     pthread_mutex_lock(&g_ds.mu);
     uint32_t play = (uint32_t)b->pos * b->block, bytes = b->data->bytes;
     uint32_t ahead = ((b->frequency * 15u) / 1000u) * b->block;           /* write cursor ~15 ms ahead */
+    int playing = b->playing;
     if (ahead >= bytes / 2u) ahead = (bytes / 4u) - ((bytes / 4u) % b->block);
     pthread_mutex_unlock(&g_ds.mu);
     if (play >= bytes) play = 0;
     if (ARG(1)) wr32(ARG(1), play);
-    if (ARG(2)) wr32(ARG(2), b->playing ? (play + ahead) % bytes : play);
+    if (ARG(2)) wr32(ARG(2), playing ? (play + ahead) % bytes : play);
     RET(DS_OK, 3);
 }
 static void b_GetFormat(void) {
@@ -742,7 +775,12 @@ static void b_GetFormat(void) {
 }
 static void b_GetVolume(void) { ds_buffer *b = buf_of(ARG(0)); if (!ARG(1)) RET(DSERR_INVALIDPARAM, 2); wr32(ARG(1), (uint32_t)b->volume); RET(DS_OK, 2); }
 static void b_GetPan(void) { ds_buffer *b = buf_of(ARG(0)); if (!ARG(1)) RET(DSERR_INVALIDPARAM, 2); wr32(ARG(1), (uint32_t)b->pan); RET(DS_OK, 2); }
-static void b_GetFrequency(void) { ds_buffer *b = buf_of(ARG(0)); if (!ARG(1)) RET(DSERR_INVALIDPARAM, 2); wr32(ARG(1), b->frequency); RET(DS_OK, 2); }
+static void b_GetFrequency(void) {
+    ds_buffer *b = buf_of(ARG(0));
+    if (!ARG(1)) RET(DSERR_INVALIDPARAM, 2);
+    pthread_mutex_lock(&g_ds.mu); uint32_t f = b->frequency; pthread_mutex_unlock(&g_ds.mu);
+    wr32(ARG(1), f); RET(DS_OK, 2);
+}
 static void b_GetStatus(void) {
     ds_buffer *b = buf_of(ARG(0));
     if (!ARG(1)) RET(DSERR_INVALIDPARAM, 2);
@@ -769,7 +807,14 @@ static void b_Lock(void) {
     if (off >= bytes || len > bytes || !len) RET(DSERR_INVALIDPARAM, 8);
     uint32_t first = len < bytes - off ? len : bytes - off, second = len - first;
     g_ds_stat_locks++;
-    if (ds_log()) { static int n; if (n++ < 40) TM_INFO("DirectSound: Lock %08X off %u len %u flags %X (play %u)", ARG(0), off, len, flags, (uint32_t)b->pos * b->block); }
+    static uint32_t lock_log_count;
+    uint32_t play_byte = (uint32_t)b->pos * b->block;
+    if (ds_log() || lock_log_count < 32) {
+        if (lock_log_count < 32) lock_log_count++;
+        TM_INFO("DirectSound: Lock h=%08X off=%u len=%u p1=%08X n1=%u p2=%08X n2=%u flags=%X play=%u write=%u",
+                ARG(0), off, len, b->data->va + off, first, second ? b->data->va : 0, second,
+                flags, play_byte, (play_byte + ((b->frequency * 15u / 1000u) * b->block)) % bytes);
+    }
     wr32(p1, b->data->va + off); wr32(n1, first);
     if (p2) wr32(p2, second ? b->data->va : 0);
     if (n2) wr32(n2, second);
@@ -811,70 +856,96 @@ static void b_SetFormat(void) {
 static void b_SetVolume(void) {
     ds_buffer *b = buf_of(ARG(0)); int32_t v = (int32_t)ARG(1);
     if (v < -10000 || v > 0) RET(DSERR_INVALIDPARAM, 2);
-    b->volume = v; RET(DS_OK, 2);
+    pthread_mutex_lock(&g_ds.mu); b->volume = v; pthread_mutex_unlock(&g_ds.mu);
+    RET(DS_OK, 2);
 }
 static void b_SetPan(void) {
     ds_buffer *b = buf_of(ARG(0)); int32_t v = (int32_t)ARG(1);
     if (v < -10000 || v > 10000) RET(DSERR_INVALIDPARAM, 2);
-    b->pan = v; RET(DS_OK, 2);
+    pthread_mutex_lock(&g_ds.mu); b->pan = v; pthread_mutex_unlock(&g_ds.mu);
+    RET(DS_OK, 2);
 }
 static void b_SetFrequency(void) {
     ds_buffer *b = buf_of(ARG(0)); uint32_t f = ARG(1);
     if (!f) f = b->rate;
     if (f < 100 || f > 200000) RET(DSERR_INVALIDPARAM, 2);
-    b->frequency = f; RET(DS_OK, 2);
+    pthread_mutex_lock(&g_ds.mu);
+    uint32_t old = b->frequency; b->frequency = f;
+    pthread_mutex_unlock(&g_ds.mu);
+    if (old != f) {
+        static uint32_t frequency_log_count;
+        if (frequency_log_count < 32) {
+            frequency_log_count++;
+            TM_INFO("DirectSound: SetFrequency h=%08X old=%u new=%u sourceRate=%u bytes=%u",
+                    ARG(0), old, f, b->rate, b->data ? b->data->bytes : 0);
+        }
+    }
+    RET(DS_OK, 2);
 }
 static void b_Stop(void) { ds_buffer *b = buf_of(ARG(0)); pthread_mutex_lock(&g_ds.mu); b->playing = 0; pthread_mutex_unlock(&g_ds.mu); RET(DS_OK, 1); }
 static void b_Unlock(void) {
     ds_buffer *b = buf_of(ARG(0));
     uint32_t p1 = ARG(1), n1 = ARG(2), p2 = ARG(3), n2 = ARG(4);
-    if (p1 && n1) {
+    int published = 0;
+    uint32_t o1 = UINT32_MAX, o2 = UINT32_MAX;
+    if (b && !b->primary && b->data) {
+        uint32_t bytes = b->data->bytes, base = b->data->va;
+        int valid1 = !n1 || (p1 && p1 >= base && (p1 - base) <= bytes && n1 <= bytes - (p1 - base));
+        int valid2 = !n2 || (p2 && p2 >= base && (p2 - base) <= bytes && n2 <= bytes - (p2 - base));
+        if (n1 <= bytes && n2 <= bytes - n1 && valid1 && valid2 && (n1 || n2)) {
+            o1 = n1 ? p1 - base : UINT32_MAX;
+            o2 = n2 ? p2 - base : UINT32_MAX;
+            uint64_t now = ds_now_ns();
+            pthread_mutex_lock(&g_ds.mu);
+            /* Publish only a complete, in-range Lock result. Invalid pointers or
+             * lengths must not reset the stream watchdog or expose stale PCM. */
+            if (b->data->pcm) {
+                ds_pcm *next = malloc(sizeof(ds_pcm) + bytes);
+                if (next) {
+                    next->refs = 1;
+                    memcpy(next->samples, b->data->pcm->samples, bytes);
+                    if (n1) memcpy(next->samples + o1, G2H(p1), n1);
+                    if (n2) memcpy(next->samples + o2, G2H(p2), n2);
+                    ds_pcm *old = b->data->pcm; b->data->pcm = next;
+                    if (__atomic_sub_fetch(&old->refs, 1, __ATOMIC_ACQ_REL) == 0) free(old);
+                    published = 1;
+                } else {
+                    TM_WARN("DirectSound: PCM snapshot allocation failed (%u bytes)", bytes);
+                }
+            }
+            if (published) {
+                if (b->playing && b->looping) {
+                    if (b->last_unlock_ns && now > b->last_unlock_ns) {
+                        uint64_t gap = now - b->last_unlock_ns;
+                        if (gap > b->max_unlock_gap_ns) b->max_unlock_gap_ns = gap;
+                    }
+                    b->last_unlock_ns = now;
+                    if (b->unlock_count_window < UINT32_MAX) b->unlock_count_window++;
+                    if (!b->stream_window_ns || now - b->stream_window_ns > 1000000000ull) {
+                        b->stream_window_ns = now;
+                        b->stream_writes_window = 0;
+                    }
+                    if (b->stream_writes_window < UINT32_MAX) b->stream_writes_window++;
+                    if (b->stream_writes_window >= 4) b->streaming = 1;
+                }
+                b->frames_since_unlock = 0.0;
+            }
+            pthread_mutex_unlock(&g_ds.mu);
+        } else {
+            TM_WARN("DirectSound: invalid Unlock range h=%08X base=%08X bytes=%u p1=%08X n1=%u p2=%08X n2=%u",
+                    ARG(0), base, bytes, p1, n1, p2, n2);
+        }
+    }
+    if (published && p1 && n1) {
         uint32_t step = n1 > 2048 ? (n1 / 64u) : 1u, nz = 0;
         for (uint32_t i = 0; i < n1; i += step) if (rd8(p1 + i) != 0) { nz = 1; break; }
         if (nz) g_ds_stat_nz++;
     }
-    if (b && !b->primary && b->data && b->block && (n1 + n2) > 0) {
-        uint64_t now = ds_now_ns();
-        pthread_mutex_lock(&g_ds.mu);
-        /* Copy-on-write: callback snapshots keep their PCM immutable while the
-         * producer publishes the newly completed Lock/Unlock region. */
-        if (b->data->pcm) {
-            ds_pcm *next = malloc(sizeof(ds_pcm) + b->data->bytes);
-            if (next) {
-                next->refs = 1;
-                memcpy(next->samples, b->data->pcm->samples, b->data->bytes);
-                uint32_t o1 = p1 >= b->data->va ? p1 - b->data->va : UINT32_MAX;
-                uint32_t o2 = p2 >= b->data->va ? p2 - b->data->va : UINT32_MAX;
-                if (p1 && n1 && o1 <= b->data->bytes && n1 <= b->data->bytes - o1) memcpy(next->samples + o1, G2H(p1), n1);
-                if (p2 && n2 && o2 <= b->data->bytes && n2 <= b->data->bytes - o2) memcpy(next->samples + o2, G2H(p2), n2);
-                ds_pcm *old = b->data->pcm; b->data->pcm = next;
-                if (__atomic_sub_fetch(&old->refs, 1, __ATOMIC_ACQ_REL) == 0) free(old);
-            } else TM_WARN("DirectSound: PCM snapshot allocation failed (%u bytes)", b->data->bytes);
-        }
-        if (b->playing && b->looping) {
-            if (b->last_unlock_ns && now > b->last_unlock_ns) {
-                uint64_t gap = now - b->last_unlock_ns;
-                if (gap > b->max_unlock_gap_ns) b->max_unlock_gap_ns = gap;
-            }
-            b->last_unlock_ns = now;
-            if (b->unlock_count_window < UINT32_MAX) b->unlock_count_window++;
-            /* Require sustained write activity within a one-second window.
-             * One-time initialization of a looping ambience/music buffer is
-             * not streaming and must not trigger the stale-ring fade guard. */
-            if (!b->stream_window_ns || now - b->stream_window_ns > 1000000000ull) {
-                b->stream_window_ns = now;
-                b->stream_writes_window = 0;
-            }
-            if (b->stream_writes_window < UINT32_MAX) b->stream_writes_window++;
-            if (b->stream_writes_window >= 4) b->streaming = 1;
-        }
-        b->frames_since_unlock = 0.0;
-        pthread_mutex_unlock(&g_ds.mu);
-    }
-    if (ds_log()) {
-        static int n; uint32_t nz = 0;
-        for (uint32_t i = 0; i < n1 && i < 65536; i++) nz += rd8(p1 + i) != 0;
-        if (n++ < 40) TM_INFO("DirectSound: Unlock %08X %u bytes, %u non-zero", ARG(0), n1, nz);
+    static uint32_t unlock_log_count;
+    if (ds_log() || unlock_log_count < 32) {
+        if (unlock_log_count < 32) unlock_log_count++;
+        TM_INFO("DirectSound: Unlock h=%08X p1=%08X off1=%u n1=%u p2=%08X off2=%u n2=%u published=%d",
+                ARG(0), p1, o1, n1, p2, o2, n2, published);
     }
     RET(DS_OK, 5);
 }
