@@ -62,8 +62,9 @@ static _Atomic int g_output_rate = MIX_RATE;
 
 typedef struct { float x, y, z; } vec3;
 
-/* Sample data shared by a buffer and its duplicates. */
-typedef struct { uint32_t va, bytes; int refs; } ds_data;
+/* Unlock publishes immutable PCM snapshots; the mixer never reads memory while the game writes it. */
+typedef struct ds_pcm { int refs; uint8_t samples[]; } ds_pcm;
+typedef struct { uint32_t va, bytes; int refs; ds_pcm *pcm; } ds_data;
 
 typedef struct ds_buffer {
     int refs;                       /* live interface objects (buffer, 3D, notify) */
@@ -161,6 +162,7 @@ static void gains(const ds_buffer *b, float *gl, float *gr) {
 typedef struct {
     ds_buffer *owner;              /* reference held until this snapshot is mixed */
     uint32_t va, bytes, count, block;
+    ds_pcm *pcm;
     uint16_t channels, bits;
     double pos, step, frames_since_unlock;
     float gl, gr, env;
@@ -198,6 +200,8 @@ static void mix(float *out, uint32_t frames) {
         v->owner = b;
         v->va = b->data->va;
         v->bytes = b->data->bytes;
+        v->pcm = b->data->pcm;
+        if (v->pcm) __atomic_add_fetch(&v->pcm->refs, 1, __ATOMIC_RELAXED);
         v->count = count;
         v->block = b->block;
         v->channels = b->channels;
@@ -284,7 +288,7 @@ static void mix(float *out, uint32_t frames) {
         ds_mix_voice *v = &voices[vi];
         ds_buffer meta = {0};
         meta.channels = v->channels; meta.bits = v->bits; meta.block = (uint16_t)v->block;
-        const uint8_t *d = G2H(v->va);
+        const uint8_t *d = v->pcm ? v->pcm->samples : G2H(v->va);
         double pos = v->pos;
         double fs_start = v->frames_since_unlock;
         float env = v->env;
@@ -309,6 +313,7 @@ static void mix(float *out, uint32_t frames) {
             out[2 * k + 1] += (r0 + (r1 - r0) * frac) * v->gr * gain;
             pos += v->step;
         }
+        if (v->pcm && __atomic_sub_fetch(&v->pcm->refs, 1, __ATOMIC_ACQ_REL) == 0) free(v->pcm);
         buf_unref(v->owner);
     }
 
@@ -582,7 +587,7 @@ static void buf_unref(void *h) {
     if (remaining > 0) { pthread_mutex_unlock(&g_ds.mu); return; }
     for (int i = 0; i < MAX_VOICES; i++) if (g_ds.voices[i] == b) g_ds.voices[i] = NULL;
     pthread_mutex_unlock(&g_ds.mu);
-    if (b->data && --b->data->refs == 0) { tm_gfree(b->data->va); free(b->data); }
+    if (b->data && --b->data->refs == 0) { tm_gfree(b->data->va); if (b->data->pcm && __atomic_sub_fetch(&b->data->pcm->refs, 1, __ATOMIC_ACQ_REL) == 0) free(b->data->pcm); free(b->data); }
     free(b);
 }
 static uint32_t new_iface(tm_com_class *c, ds_buffer *b) { __atomic_add_fetch(&b->refs, 1, __ATOMIC_RELAXED); return tm_com_new(c, b); }
@@ -641,14 +646,16 @@ static void ds_CreateSoundBuffer(void) {
     bytes -= bytes % b->block;
     b->data = calloc(1, sizeof *b->data);
     b->data->bytes = bytes; b->data->refs = 1; b->data->va = tm_galloc(bytes);
-    if (!b->data->va) { free(b->data); free(b); RET(DSERR_OUTOFMEMORY, 4); }
+    b->data->pcm = malloc(sizeof(ds_pcm) + bytes);
+    if (b->data->pcm) { b->data->pcm->refs = 1; memset(b->data->pcm->samples, b->bits == 8 ? 0x80 : 0, bytes); }
+    if (!b->data->va || !b->data->pcm) { if (b->data->va) tm_gfree(b->data->va); free(b->data->pcm); free(b->data); free(b); RET(DSERR_OUTOFMEMORY, 4); }
     memset(G2H(b->data->va), b->bits == 8 ? 0x80 : 0, bytes);
     pthread_mutex_lock(&g_ds.mu);
     int slot = -1;
     for (int i = 0; i < MAX_VOICES; i++) if (!g_ds.voices[i]) { slot = i; break; }
     if (slot >= 0) g_ds.voices[slot] = b;
     pthread_mutex_unlock(&g_ds.mu);
-    if (slot < 0) { tm_gfree(b->data->va); free(b->data); free(b); TM_WARN("DirectSound: out of voices"); RET(DSERR_OUTOFMEMORY, 4); }
+    if (slot < 0) { tm_gfree(b->data->va); free(b->data->pcm); free(b->data); free(b); TM_WARN("DirectSound: out of voices"); RET(DSERR_OUTOFMEMORY, 4); }
     wr32(out, new_iface(&c_buf, b));
     TM_INFO("DirectSound: CreateSoundBuffer flags=%08X bytes=%u rate=%uHz freq=%uHz ch=%u bits=%u block=%u duration=%.1fms handle=%08X", flags, bytes, b->rate, b->frequency, b->channels, b->bits, b->block, (double)(bytes / b->block) * 1000.0 / (double)b->rate, rd32(out));
     RET(DS_OK, 4);
@@ -820,7 +827,7 @@ static void b_SetFrequency(void) {
 static void b_Stop(void) { ds_buffer *b = buf_of(ARG(0)); pthread_mutex_lock(&g_ds.mu); b->playing = 0; pthread_mutex_unlock(&g_ds.mu); RET(DS_OK, 1); }
 static void b_Unlock(void) {
     ds_buffer *b = buf_of(ARG(0));
-    uint32_t p1 = ARG(1), n1 = ARG(2), n2 = ARG(4);
+    uint32_t p1 = ARG(1), n1 = ARG(2), p2 = ARG(3), n2 = ARG(4);
     if (p1 && n1) {
         uint32_t step = n1 > 2048 ? (n1 / 64u) : 1u, nz = 0;
         for (uint32_t i = 0; i < n1; i += step) if (rd8(p1 + i) != 0) { nz = 1; break; }
@@ -829,6 +836,21 @@ static void b_Unlock(void) {
     if (b && !b->primary && b->data && b->block && (n1 + n2) > 0) {
         uint64_t now = ds_now_ns();
         pthread_mutex_lock(&g_ds.mu);
+        /* Copy-on-write: callback snapshots keep their PCM immutable while the
+         * producer publishes the newly completed Lock/Unlock region. */
+        if (b->data->pcm) {
+            ds_pcm *next = malloc(sizeof(ds_pcm) + b->data->bytes);
+            if (next) {
+                next->refs = 1;
+                memcpy(next->samples, b->data->pcm->samples, b->data->bytes);
+                uint32_t o1 = p1 >= b->data->va ? p1 - b->data->va : UINT32_MAX;
+                uint32_t o2 = p2 >= b->data->va ? p2 - b->data->va : UINT32_MAX;
+                if (p1 && n1 && o1 <= b->data->bytes && n1 <= b->data->bytes - o1) memcpy(next->samples + o1, G2H(p1), n1);
+                if (p2 && n2 && o2 <= b->data->bytes && n2 <= b->data->bytes - o2) memcpy(next->samples + o2, G2H(p2), n2);
+                ds_pcm *old = b->data->pcm; b->data->pcm = next;
+                if (__atomic_sub_fetch(&old->refs, 1, __ATOMIC_ACQ_REL) == 0) free(old);
+            } else TM_WARN("DirectSound: PCM snapshot allocation failed (%u bytes)", b->data->bytes);
+        }
         if (b->playing && b->looping) {
             if (b->last_unlock_ns && now > b->last_unlock_ns) {
                 uint64_t gap = now - b->last_unlock_ns;
