@@ -40,6 +40,7 @@
 #define DSBCAPS_PRIMARYBUFFER 0x1u
 #define DSBCAPS_CTRL3D 0x10u
 #define DSBCAPS_CTRLPOSITIONNOTIFY 0x100u
+#define DSBCAPS_GETCURRENTPOSITION2 0x10000u
 #define DSBCAPS_LOCSOFTWARE 0x8u
 #define DSBCAPS_MUTE3DATMAXDISTANCE 0x20000u
 #define DSBPLAY_LOOPING 0x1u
@@ -798,6 +799,17 @@ static void ds_CreateSoundBuffer(void) {
         TM_WARN("DirectSound: CreateSoundBuffer bad format/size (%u bytes)", bytes);
         free(b); RET(DSERR_BADFORMAT, 4);
     }
+    uint32_t requested_bytes = bytes;
+    /* Small GETCURRENTPOSITION2 buffers are commonly used as streaming rings.
+     * AC2's 16 KiB / 48 kHz stereo ring holds only 85 ms, while the guest audio
+     * producer can be descheduled for 130-150 ms by the renderer. Keep the
+     * guest-visible DirectSound ring larger so the producer has real slack.
+     * GetCaps/Lock/play-cursor all use this actual size, so the game naturally
+     * fills and advances through the expanded ring. Do not inflate static or
+     * already-large buffers. */
+    if ((flags & DSBCAPS_GETCURRENTPOSITION2) && bytes >= 8192u && bytes <= 32768u) {
+        if (bytes <= (64u << 20) / 4u) bytes *= 4u;
+    }
     bytes -= bytes % b->block;
     b->data = calloc(1, sizeof *b->data);
     pthread_mutex_init(&b->data->pcm_mu, NULL);
@@ -812,7 +824,7 @@ static void ds_CreateSoundBuffer(void) {
     pthread_mutex_unlock(&g_ds.mu);
     if (slot < 0) { tm_gfree(b->data->va); pcm_unref(b->data->pcm); pthread_mutex_destroy(&b->data->pcm_mu); free(b->data); free(b); TM_WARN("DirectSound: out of voices"); RET(DSERR_OUTOFMEMORY, 4); }
     wr32(out, new_iface(&c_buf, b));
-    TM_INFO("DirectSound: CreateSoundBuffer flags=%08X bytes=%u tag=%04X rate=%uHz freq=%uHz ch=%u bits=%u block=%u avg=%u duration=%.1fms handle=%08X", flags, bytes, b->format_tag, b->rate, b->frequency, b->channels, b->bits, b->block, b->avg_bytes, (double)(bytes / b->block) * 1000.0 / (double)b->rate, rd32(out));
+    TM_INFO("DirectSound: CreateSoundBuffer flags=%08X requested=%u actual=%u tag=%04X rate=%uHz freq=%uHz ch=%u bits=%u block=%u avg=%u duration=%.1fms handle=%08X", flags, requested_bytes, bytes, b->format_tag, b->rate, b->frequency, b->channels, b->bits, b->block, b->avg_bytes, (double)(bytes / b->block) * 1000.0 / (double)b->rate, rd32(out));
     RET(DS_OK, 4);
 }
 static void ds_GetCaps(void) {
