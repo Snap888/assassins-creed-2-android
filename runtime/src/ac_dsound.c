@@ -80,6 +80,8 @@ typedef struct ds_buffer {
     uint64_t stream_window_ns;
     uint32_t stream_writes_window;
     int streaming;
+    uint64_t last_unlock_ns, max_unlock_gap_ns;
+    uint32_t unlock_count_window;
     double frames_since_unlock;
     float env;                      /* smooth 4 ms fade-out / fade-in gain in [0, 1] */
     int underrun_active;
@@ -223,8 +225,19 @@ static void mix(float *out, uint32_t frames) {
             b->last_byte = now;
         }
     }
-    int active = 0;
-    for (int i = 0; i < MAX_VOICES; i++) if (g_ds.voices[i] && g_ds.voices[i]->playing) active++;
+    int active = 0, streaming_active = 0;
+    uint64_t producer_gap_max_ns = 0;
+    uint32_t producer_unlocks = 0;
+    for (int i = 0; i < MAX_VOICES; i++) {
+        ds_buffer *b = g_ds.voices[i];
+        if (!b || !b->playing) continue;
+        active++;
+        if (b->streaming) streaming_active++;
+        if (b->max_unlock_gap_ns > producer_gap_max_ns) producer_gap_max_ns = b->max_unlock_gap_ns;
+        producer_unlocks += b->unlock_count_window;
+        b->max_unlock_gap_ns = 0;
+        b->unlock_count_window = 0;
+    }
     pthread_mutex_unlock(&g_ds.mu);
     /* health line every 10 s: how many buffers play and how loud the mix is (evidence that the
      * game's sound reaches the output; AC_AUDIO_STATS=0 turns it off) */
@@ -237,7 +250,8 @@ static void mix(float *out, uint32_t frames) {
         uint32_t locks = g_ds_stat_locks, nz = g_ds_stat_nz, ur = g_ds_stat_underruns;
         g_ds_stat_locks = 0; g_ds_stat_nz = 0; g_ds_stat_underruns = 0;
         next_report += MIX_RATE * 10ull;
-        TM_INFO("DirectSound: %d buffers playing, mix peak %.3f (last 10 s, locks=%u, nz=%u, underruns=%u)", active, peak, locks, nz, ur);
+        TM_INFO("DirectSound: %d buffers playing (%d streaming), mix peak %.3f (last 10 s, locks=%u, nz=%u, underruns=%u, producer_unlocks=%u max_write_gap=%.1f ms)",
+                active, streaming_active, peak, locks, nz, ur, producer_unlocks, producer_gap_max_ns / 1e6);
         peak = 0;
     }
     for (uint32_t i = 0; i < 2 * frames; i++) { float v = out[i]; out[i] = v > 1.0f ? 1.0f : v < -1.0f ? -1.0f : v; }
@@ -625,6 +639,9 @@ static void b_Play(void) {
     b->stream_writes_window = 0;
     b->streaming = 0;
     b->underrun_active = 0;
+    b->last_unlock_ns = 0;
+    b->max_unlock_gap_ns = 0;
+    b->unlock_count_window = 0;
     b->frames_since_unlock = 0.0;
     b->env = 1.0f;
     pthread_mutex_unlock(&g_ds.mu);
@@ -674,6 +691,12 @@ static void b_Unlock(void) {
         uint64_t now = ds_now_ns();
         pthread_mutex_lock(&g_ds.mu);
         if (b->playing && b->looping) {
+            if (b->last_unlock_ns && now > b->last_unlock_ns) {
+                uint64_t gap = now - b->last_unlock_ns;
+                if (gap > b->max_unlock_gap_ns) b->max_unlock_gap_ns = gap;
+            }
+            b->last_unlock_ns = now;
+            if (b->unlock_count_window < UINT32_MAX) b->unlock_count_window++;
             /* Require sustained write activity within a one-second window.
              * One-time initialization of a looping ambience/music buffer is
              * not streaming and must not trigger the stale-ring fade guard. */
