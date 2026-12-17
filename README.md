@@ -62,6 +62,15 @@ device verification status.
 
 ## Build
 
+The `mod` branch does not enforce the reference SHA-256 pins when preparing local AOT
+build inputs. It still requires valid 32-bit x86 PE files; SteamStub 3.1 is unpacked when
+present, while already-unpacked PE32 executables are accepted as-is. **The bundled AOT
+function catalogs are still generated for the reference Steam executable.** Disabling
+hash checks does not make a different game revision compatible: use a binary with a
+matching code layout, or regenerate the function catalogs and lift output for that
+revision before treating an AOT build as valid. The Lazy JIT APK does not use these
+build-time game-file checks; it compiles the user's imported game files on-device.
+
 ```sh
 ./build.sh --lazy                               # Clean-room Lazy JIT APK (no game files needed)
 ./build.sh "/path/to/Assassin's Creed 2"        # Expert AOT APK from PC game folder
