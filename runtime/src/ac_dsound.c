@@ -98,6 +98,8 @@ typedef struct ds_buffer {
     int streaming;
     uint64_t last_unlock_ns, max_unlock_gap_ns;
     uint32_t unlock_count_window;
+    uint64_t diag_max_unlock_gap_ns;
+    uint32_t diag_unlocks_window, diag_underruns_window;
     double frames_since_unlock;
     float env;                      /* smooth 4 ms fade-out / fade-in gain in [0, 1] */
     int underrun_active;
@@ -335,6 +337,7 @@ static void mix(float *out, uint32_t frames) {
                     if (!underrun && fs >= (double)count) {
                         extern volatile uint32_t g_ds_stat_underruns;
                         __atomic_add_fetch(&g_ds_stat_underruns, 1, __ATOMIC_RELAXED);
+                        b->diag_underruns_window++;
                         underrun = 1;
                     }
                 } else {
@@ -441,6 +444,26 @@ static void mix(float *out, uint32_t frames) {
         next_report += MIX_RATE * 10ull;
         TM_INFO("DirectSound: %d buffers playing (%d streaming peak), mix peak %.3f (last 10 s, locks=%u, nz=%u, underruns=%u, producer_unlocks=%u max_write_gap=%.1f ms)",
                 active, stream_peak, peak, locks, nz, ur, unlocks, write_gap / 1e6);
+        /* Global counters hid which ring actually starved (the app has both
+         * 85 ms and 603 ms DirectSound buffers). Report each live voice. */
+        pthread_mutex_lock(&g_ds.mu);
+        uint64_t report_now = ds_now_ns();
+        for (int i = 0; i < MAX_VOICES; i++) {
+            ds_buffer *b = g_ds.voices[i];
+            if (!b || !b->playing || !b->data || !b->block) continue;
+            double duration_ms = (double)(b->data->bytes / b->block) * 1000.0 / (double)b->rate;
+            double since_ms = b->frequency ? b->frames_since_unlock * 1000.0 / (double)b->frequency : 0.0;
+            double age_ms = b->last_unlock_ns && report_now >= b->last_unlock_ns
+                    ? (double)(report_now - b->last_unlock_ns) / 1e6 : -1.0;
+            TM_INFO("DirectSound: buffer id=%08X bytes=%u duration=%.1fms rate=%u freq=%u streaming=%d pos=%u sinceUnlock=%.1fms lastUnlockAge=%.1fms unlocks=%u maxGap=%.1fms underruns=%u env=%.2f",
+                    b->data->va, b->data->bytes, duration_ms, b->rate, b->frequency, b->streaming,
+                    (uint32_t)b->pos * b->block, since_ms, age_ms, b->diag_unlocks_window,
+                    b->diag_max_unlock_gap_ns / 1e6, b->diag_underruns_window, b->env);
+            b->diag_unlocks_window = 0;
+            b->diag_max_unlock_gap_ns = 0;
+            b->diag_underruns_window = 0;
+        }
+        pthread_mutex_unlock(&g_ds.mu);
         peak = 0;
     }
     for (uint32_t i = 0; i < 2 * frames; i++) { float value = out[i]; out[i] = value > 1.0f ? 1.0f : value < -1.0f ? -1.0f : value; }
@@ -930,6 +953,9 @@ static void b_Play(void) {
     b->last_unlock_ns = 0;
     b->max_unlock_gap_ns = 0;
     b->unlock_count_window = 0;
+    b->diag_max_unlock_gap_ns = 0;
+    b->diag_unlocks_window = 0;
+    b->diag_underruns_window = 0;
     b->frames_since_unlock = 0.0;
     b->env = 1.0f;
     pthread_mutex_unlock(&g_ds.mu);
@@ -1019,9 +1045,11 @@ static void b_Unlock(void) {
                     if (b->last_unlock_ns && now > b->last_unlock_ns) {
                         uint64_t gap = now - b->last_unlock_ns;
                         if (gap > b->max_unlock_gap_ns) b->max_unlock_gap_ns = gap;
+                        if (gap > b->diag_max_unlock_gap_ns) b->diag_max_unlock_gap_ns = gap;
                     }
                     b->last_unlock_ns = now;
                     if (b->unlock_count_window < UINT32_MAX) b->unlock_count_window++;
+                    if (b->diag_unlocks_window < UINT32_MAX) b->diag_unlocks_window++;
                     if (!b->stream_window_ns || now - b->stream_window_ns > 1000000000ull) {
                         b->stream_window_ns = now;
                         b->stream_writes_window = 0;
