@@ -152,97 +152,162 @@ static void gains(const ds_buffer *b, float *gl, float *gr) {
     if (*gr > g) *gr = g;
 }
 
+typedef struct {
+    ds_buffer *owner;              /* reference held until this snapshot is mixed */
+    uint32_t va, bytes, count, block;
+    uint16_t channels, bits;
+    double pos, step, frames_since_unlock;
+    float gl, gr, env;
+    int streaming, looping;
+    uint32_t render_frames;
+} ds_mix_voice;
+
+static void buf_unref(void *h);
+
 static void mix(float *out, uint32_t frames) {
     memset(out, 0, sizeof(float) * 2 * frames);
     uint32_t events[64]; int nev = 0;
+    ds_mix_voice voices[MAX_VOICES];
+    uint32_t nvoices = 0;
+    int active = 0, streaming_active = 0;
+    uint64_t producer_gap_max_ns = 0;
+    uint32_t producer_unlocks = 0;
+
+    /*
+     * Keep the shared-state critical section short. The previous mixer held
+     * g_ds.mu while decoding/interpolating every sample. That made game-side
+     * DirectSound calls wait behind the entire audio callback and could create
+     * exactly the long producer gaps reported in diagnostics. Snapshot voice
+     * state and advance cursors under the lock, then do PCM mixing lock-free.
+     */
     pthread_mutex_lock(&g_ds.mu);
     for (int i = 0; i < MAX_VOICES; i++) {
         ds_buffer *b = g_ds.voices[i];
         if (!b || !b->playing || !b->data || !b->block) continue;
         uint32_t count = b->data->bytes / b->block;
         if (!count) continue;
-        const uint8_t *d = G2H(b->data->va);
-        float gl, gr; gains(b, &gl, &gr);
-        double step = (double)b->frequency / MIX_RATE;
-        int streaming = b->looping && b->streaming;
-        uint32_t f = 0;
-        for (; f < frames; f++) {
-            if (b->pos >= count) {
-                if (b->looping) b->pos = fmod(b->pos, (double)count);
-                else { b->playing = 0; b->pos = 0; break; }
-            }
-            if (streaming) {
-                /* Only mute if DARE has missed an entire ring-buffer revolution (count frames, ~90 ms),
-                 * preventing stale audio repeats without false cut-outs on normal 20-50 ms frames.
-                 * Smooth 192-frame (~4 ms) linear ramp on both fade-out and fade-in avoids clicks. */
-                double limit = count > 192u ? (double)(count - 192u) : 0.0;
-                int starving = b->frames_since_unlock >= limit;
-                if (starving) {
-                    if (!b->underrun_active && b->frames_since_unlock >= (double)count) {
-                        extern volatile uint32_t g_ds_stat_underruns;
-                        g_ds_stat_underruns++;
-                        b->underrun_active = 1;
-                    }
-                    b->env -= (1.0f / 192.0f);
-                    if (b->env < 0.0f) b->env = 0.0f;
-                } else {
-                    b->underrun_active = 0;
-                    if (b->env < 1.0f) {
-                        b->env += (1.0f / 192.0f);
-                        if (b->env > 1.0f) b->env = 1.0f;
-                    }
-                }
-                b->frames_since_unlock += step;
-                if (b->env > 0.0f) {
-                    uint32_t a = (uint32_t)b->pos, c = a + 1 < count ? a + 1 : 0;
-                    float fr = (float)(b->pos - a);
-                    float l0 = sample_at(d, a, 0, b), l1 = sample_at(d, c, 0, b);
-                    float r0 = sample_at(d, a, 1, b), r1 = sample_at(d, c, 1, b);
-                    out[2 * f] += (l0 + (l1 - l0) * fr) * gl * b->env;
-                    out[2 * f + 1] += (r0 + (r1 - r0) * fr) * gr * b->env;
-                }
-                b->pos += step;
-            } else {
-                uint32_t a = (uint32_t)b->pos, c = a + 1 < count ? a + 1 : (b->looping ? 0 : a);
-                float fr = (float)(b->pos - a);
-                float l0 = sample_at(d, a, 0, b), l1 = sample_at(d, c, 0, b);
-                float r0 = sample_at(d, a, 1, b), r1 = sample_at(d, c, 1, b);
-                out[2 * f] += (l0 + (l1 - l0) * fr) * gl;
-                out[2 * f + 1] += (r0 + (r1 - r0) * fr) * gr;
-                b->pos += step;
-            }
+
+        ds_mix_voice *v = &voices[nvoices++];
+        __atomic_add_fetch(&b->refs, 1, __ATOMIC_RELAXED);
+        v->owner = b;
+        v->va = b->data->va;
+        v->bytes = b->data->bytes;
+        v->count = count;
+        v->block = b->block;
+        v->channels = b->channels;
+        v->bits = b->bits;
+        v->pos = b->pos;
+        v->step = (double)b->frequency / MIX_RATE;
+        v->streaming = b->looping && b->streaming;
+        v->looping = b->looping;
+        v->frames_since_unlock = b->frames_since_unlock;
+        v->env = b->env;
+        gains(b, &v->gl, &v->gr);
+
+        /* Determine how many frames remain before a non-looping voice stops. */
+        v->render_frames = frames;
+        if (!b->looping && v->step > 0.0 && v->pos < (double)count) {
+            double remain = ((double)count - v->pos) / v->step;
+            if (remain < (double)v->render_frames)
+                v->render_frames = remain > 0.0 ? (uint32_t)ceil(remain) : 0;
         }
-        /* position notifications: offsets crossed during this mix, and stop */
+
+        /* Advance stream guard state in O(frames), but without sample decoding. */
+        if (v->streaming) {
+            double limit = count > 192u ? (double)(count - 192u) : 0.0;
+            double fs = b->frames_since_unlock;
+            float env = b->env;
+            int underrun = b->underrun_active;
+            for (uint32_t k = 0; k < frames; k++) {
+                if (fs >= limit) {
+                    env -= (1.0f / 192.0f);
+                    if (env < 0.0f) env = 0.0f;
+                    if (!underrun && fs >= (double)count) {
+                        extern volatile uint32_t g_ds_stat_underruns;
+                        __atomic_add_fetch(&g_ds_stat_underruns, 1, __ATOMIC_RELAXED);
+                        underrun = 1;
+                    }
+                } else {
+                    underrun = 0;
+                    if (env < 1.0f) {
+                        env += (1.0f / 192.0f);
+                        if (env > 1.0f) env = 1.0f;
+                    }
+                }
+                fs += v->step;
+            }
+            b->frames_since_unlock = fs;
+            b->env = env;
+            b->underrun_active = underrun;
+        }
+
+        /* Cursor and notifications are state, so commit them before releasing the lock. */
+        double next_pos = b->pos + v->step * frames;
+        if (next_pos >= (double)count) {
+            if (b->looping) next_pos = fmod(next_pos, (double)count);
+            else { b->playing = 0; next_pos = 0.0; }
+        }
+        b->pos = next_pos;
         if (b->n_notify) {
-            uint32_t now = b->playing ? (uint32_t)b->pos * b->block : 0, before = b->last_byte;
+            uint32_t now = b->playing ? (uint32_t)b->pos * b->block : 0;
+            uint32_t before = b->last_byte;
             for (uint32_t k = 0; k < b->n_notify; k++) {
                 uint32_t o = b->notify_off[k];
                 int hit;
                 if (o == DSBPN_OFFSETSTOP) hit = !b->playing;
                 else if (now >= before) hit = o >= before && o < now;
-                else hit = o >= before || o < now;          /* wrapped */
+                else hit = o >= before || o < now;
                 if (hit && nev < 64) events[nev++] = b->notify_ev[k];
             }
             b->last_byte = now;
         }
-    }
-    int active = 0, streaming_active = 0;
-    uint64_t producer_gap_max_ns = 0;
-    uint32_t producer_unlocks = 0;
-    for (int i = 0; i < MAX_VOICES; i++) {
-        ds_buffer *b = g_ds.voices[i];
-        if (!b || !b->playing) continue;
         active++;
         if (b->streaming) streaming_active++;
-        if (b->max_unlock_gap_ns > producer_gap_max_ns) producer_gap_max_ns = b->max_unlock_gap_ns;
+        if (b->max_unlock_gap_ns > producer_gap_max_ns)
+            producer_gap_max_ns = b->max_unlock_gap_ns;
         producer_unlocks += b->unlock_count_window;
         b->max_unlock_gap_ns = 0;
         b->unlock_count_window = 0;
     }
     pthread_mutex_unlock(&g_ds.mu);
-    /* health line every 10 s: how many buffers play and how loud the mix is (evidence that the
-     * game's sound reaches the output; AC_AUDIO_STATS=0 turns it off) */
-    static uint64_t frames_total, next_report = MIX_RATE * 10ull; static float peak; static int stats = -1;
+
+    /* Decode and mix PCM outside g_ds.mu. No game thread waits on this work. */
+    for (uint32_t vi = 0; vi < nvoices; vi++) {
+        ds_mix_voice *v = &voices[vi];
+        ds_buffer meta = {0};
+        meta.channels = v->channels; meta.bits = v->bits; meta.block = (uint16_t)v->block;
+        const uint8_t *d = G2H(v->va);
+        double pos = v->pos;
+        double fs = v->frames_since_unlock;
+        /* Recover the beginning of the interval from the committed cursor state. */
+        double fs_start = fs - v->step * frames;
+        float env = v->env;
+        double limit = v->count > 192u ? (double)(v->count - 192u) : 0.0;
+        for (uint32_t k = 0; k < v->render_frames; k++) {
+            if (v->streaming) {
+                int starving = fs_start + v->step * k >= limit;
+                if (starving) { env -= (1.0f / 192.0f); if (env < 0.0f) env = 0.0f; }
+                else if (env < 1.0f) { env += (1.0f / 192.0f); if (env > 1.0f) env = 1.0f; }
+            }
+            if (pos >= (double)v->count) {
+                if (v->looping) pos = fmod(pos, (double)v->count);
+                else break;
+            }
+            uint32_t a = (uint32_t)pos;
+            uint32_t next = a + 1 < v->count ? a + 1 : (v->looping ? 0 : a);
+            float frac = (float)(pos - a);
+            float l0 = sample_at(d, a, 0, &meta), l1 = sample_at(d, next, 0, &meta);
+            float r0 = sample_at(d, next, 1, &meta), r1 = sample_at(d, next, 1, &meta);
+            float gain = v->streaming ? env : 1.0f;
+            out[2 * k] += (l0 + (l1 - l0) * frac) * v->gl * gain;
+            out[2 * k + 1] += (r0 + (r1 - r0) * frac) * v->gr * gain;
+            pos += v->step;
+        }
+        buf_unref(v->owner);
+    }
+
+    static uint64_t frames_total, next_report = MIX_RATE * 10ull;
+    static float peak; static int stats = -1;
     static uint64_t producer_gap_window_ns;
     static uint32_t producer_unlocks_window;
     static int streaming_peak_window;
@@ -254,18 +319,22 @@ static void mix(float *out, uint32_t frames) {
     frames_total += frames;
     if (stats && frames_total >= next_report) {
         extern volatile uint32_t g_ds_stat_locks, g_ds_stat_nz, g_ds_stat_underruns;
-        uint32_t locks = g_ds_stat_locks, nz = g_ds_stat_nz, ur = g_ds_stat_underruns;
+        uint32_t locks = __atomic_load_n(&g_ds_stat_locks, __ATOMIC_RELAXED);
+        uint32_t nz = __atomic_load_n(&g_ds_stat_nz, __ATOMIC_RELAXED);
+        uint32_t ur = __atomic_load_n(&g_ds_stat_underruns, __ATOMIC_RELAXED);
         uint32_t unlocks = producer_unlocks_window;
         uint64_t write_gap = producer_gap_window_ns;
         int stream_peak = streaming_peak_window;
-        g_ds_stat_locks = 0; g_ds_stat_nz = 0; g_ds_stat_underruns = 0;
+        __atomic_store_n(&g_ds_stat_locks, 0, __ATOMIC_RELAXED);
+        __atomic_store_n(&g_ds_stat_nz, 0, __ATOMIC_RELAXED);
+        __atomic_store_n(&g_ds_stat_underruns, 0, __ATOMIC_RELAXED);
         producer_unlocks_window = 0; producer_gap_window_ns = 0; streaming_peak_window = 0;
         next_report += MIX_RATE * 10ull;
         TM_INFO("DirectSound: %d buffers playing (%d streaming peak), mix peak %.3f (last 10 s, locks=%u, nz=%u, underruns=%u, producer_unlocks=%u max_write_gap=%.1f ms)",
                 active, stream_peak, peak, locks, nz, ur, unlocks, write_gap / 1e6);
         peak = 0;
     }
-    for (uint32_t i = 0; i < 2 * frames; i++) { float v = out[i]; out[i] = v > 1.0f ? 1.0f : v < -1.0f ? -1.0f : v; }
+    for (uint32_t i = 0; i < 2 * frames; i++) { float value = out[i]; out[i] = value > 1.0f ? 1.0f : value < -1.0f ? -1.0f : value; }
     for (int i = 0; i < nev; i++) signal_event(events[i]);
     if (g_ds.wav) {
         int16_t s[960];
@@ -273,7 +342,6 @@ static void mix(float *out, uint32_t frames) {
         fwrite(s, 2, 2 * frames, g_ds.wav); g_ds.wav_bytes += 4 * frames;
     }
 }
-
 static volatile int g_paused;
 void tm_audio_pause(int paused) { g_paused = paused; }
 
@@ -449,14 +517,14 @@ static int start_output(void) {
 static ds_buffer *buf_of(uint32_t obj) { return (ds_buffer *)tm_com_host(obj); }
 static void buf_unref(void *h) {
     ds_buffer *b = h;
-    if (--b->refs > 0) return;
+    if (__atomic_sub_fetch(&b->refs, 1, __ATOMIC_ACQ_REL) > 0) return;
     pthread_mutex_lock(&g_ds.mu);
     for (int i = 0; i < MAX_VOICES; i++) if (g_ds.voices[i] == b) g_ds.voices[i] = NULL;
     pthread_mutex_unlock(&g_ds.mu);
     if (b->data && --b->data->refs == 0) { tm_gfree(b->data->va); free(b->data); }
     free(b);
 }
-static uint32_t new_iface(tm_com_class *c, ds_buffer *b) { b->refs++; return tm_com_new(c, b); }
+static uint32_t new_iface(tm_com_class *c, ds_buffer *b) { __atomic_add_fetch(&b->refs, 1, __ATOMIC_RELAXED); return tm_com_new(c, b); }
 
 static const tm_guid IID_DS = { 0x279AFA83, 0x4981, 0x11CE, { 0xA5, 0x21, 0x00, 0x20, 0xAF, 0x0B, 0xE5, 0x60 } };
 static const tm_guid IID_DS8 = { 0xC50A7E93, 0xF395, 0x4834, { 0x9E, 0xF6, 0x7F, 0xA9, 0x9D, 0xE5, 0x09, 0x66 } };
