@@ -73,6 +73,6 @@
     <string name="touch_high">"HOCH"</string>
     <string name="touch_lock">"ZIEL"</string>
     <string name="imp_bad_pe">Die Spieldatei ist keine gültige PE32-Datei oder hat einen ungültigen Code-Einstiegspunkt.</string>
-    <string name="imp_bad_arch">Nicht unterstützte EXE-Architektur. Assassin\\'s Creed II benötigt eine 32-Bit-x86-Datei.</string>
+    <string name="imp_bad_arch">Nicht unterstützte EXE-Architektur. Assassin\'s Creed II benötigt eine 32-Bit-x86-Datei.</string>
     <string name="imp_not_game_exe">Dies ist Ubisoft Game Update (das Aktualisierungsprogramm), nicht die Spiel-EXE. Wähle den Ordner mit AssassinsCreedIIGame.exe.</string>
 </resources>
