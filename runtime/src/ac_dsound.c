@@ -390,7 +390,8 @@ static void mix(float *out, uint32_t frames) {
         ds_mix_voice *v = &voices[vi];
         ds_buffer meta = {0};
         meta.channels = v->channels; meta.bits = v->bits; meta.block = (uint16_t)v->block;
-        const uint8_t *d = v->pcm ? v->pcm->samples : G2H(v->va);
+        /* PCM snapshots are page-backed; d is only used by sample_at when no snapshot exists. */
+        const uint8_t *d = v->pcm ? NULL : G2H(v->va);
         double pos = v->pos;
         double fs_start = v->frames_since_unlock;
         float env = v->env;
