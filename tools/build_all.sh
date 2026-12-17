@@ -51,7 +51,7 @@ for name in need.values():
     if len(head) < 0x100 or head[:2] != b"MZ":
         sys.exit(f"{name}: not a valid DOS/PE executable (MZ header missing)")
     pe_off = int.from_bytes(head[0x3C:0x40], "little")
-    if pe_off + 6 > len(head) or head[pe_off:pe_off + 4] != b"PE\\0\\0":
+    if pe_off + 6 > len(head) or head[pe_off:pe_off + 4] != b"PE\0\0":
         sys.exit(f"{name}: invalid PE signature")
     machine = int.from_bytes(head[pe_off + 4:pe_off + 6], "little")
     if machine != 0x014c:
