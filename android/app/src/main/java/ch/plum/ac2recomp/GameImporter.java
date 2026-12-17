@@ -57,8 +57,65 @@ final class GameImporter {
         return l.equals("assassinscreediigame.exe") || l.endsWith(".forge") || l.endsWith(".map") || l.endsWith(".lang") || l.endsWith(".dll");
     }
 
+    /** Returns a localized string resource for an invalid game EXE, or 0 when valid. */
+    static int exeProblem(File exe) {
+        if (exe == null || !exe.isFile()) return R.string.need_game;
+        try (InputStream in = new FileInputStream(exe)) {
+            byte[] h = new byte[1 << 20];
+            int n = 0, k;
+            while (n < h.length && (k = in.read(h, n, h.length - n)) > 0) n += k;
+            if (n < 0x100 || h[0] != 'M' || h[1] != 'Z') return R.string.imp_bad_pe;
+            int pe = le32(h, 0x3c);
+            if (pe < 0x40 || pe + 24 > n || h[pe] != 'P' || h[pe + 1] != 'E'
+                    || h[pe + 2] != 0 || h[pe + 3] != 0) return R.string.imp_bad_pe;
+            int machine = le16(h, pe + 4), sections = le16(h, pe + 6);
+            int optSize = le16(h, pe + 20), opt = pe + 24;
+            if (machine != 0x014c || opt + optSize > n || le16(h, opt) != 0x010b)
+                return R.string.imp_bad_arch;
+            int entry = le32(h, opt + 16);
+            int table = opt + optSize;
+            if (sections < 1 || sections > 96 || table + sections * 40 > n)
+                return R.string.imp_bad_pe;
+            boolean entryExecutable = false, hasText = false;
+            for (int i = 0; i < sections; i++) {
+                int p = table + i * 40;
+                String name = new String(h, p, 8, java.nio.charset.StandardCharsets.US_ASCII).replace("\\0", "");
+                long virtualSize = le32(h, p + 8) & 0xffffffffL;
+                long virtualAddress = le32(h, p + 12) & 0xffffffffL;
+                long rawSize = le32(h, p + 16) & 0xffffffffL;
+                long span = Math.max(virtualSize, rawSize);
+                long characteristics = le32(h, p + 36) & 0xffffffffL;
+                if (name.equals(".text")) hasText = true;
+                if ((characteristics & 0x20000000L) != 0
+                        && (entry & 0xffffffffL) >= virtualAddress
+                        && (entry & 0xffffffffL) < virtualAddress + span) entryExecutable = true;
+            }
+            if (!hasText || !entryExecutable) return R.string.imp_bad_pe;
+            // The uploaded Ubisoft Game Update bootstrapper is also PE32 x86, but it is
+            // not the game. Detect its product strings so the launcher never offers PLAY.
+            String ascii = new String(h, 0, n, java.nio.charset.StandardCharsets.ISO_8859_1)
+                    .toLowerCase(Locale.ROOT);
+            if (ascii.contains("ubisoft game update")
+                    && (ascii.contains("invalidproduct") || ascii.contains("description>gu</description>")))
+                return R.string.imp_not_game_exe;
+            return 0;
+        } catch (Exception e) {
+            return R.string.imp_bad_pe;
+        }
+    }
+
+    private static int le16(byte[] b, int p) {
+        return (b[p] & 255) | ((b[p + 1] & 255) << 8);
+    }
+
+    private static int le32(byte[] b, int p) {
+        return (b[p] & 255) | ((b[p + 1] & 255) << 8)
+                | ((b[p + 2] & 255) << 16) | (b[p + 3] << 24);
+    }
+
     static boolean installed(File dir) {
-        return new File(dir, "AssassinsCreedIIGame.exe").isFile() && new File(dir, "DataPC.forge").isFile();
+        File exe = new File(dir, "AssassinsCreedIIGame.exe");
+        return exe.isFile() && new File(dir, "DataPC.forge").isFile() && exeProblem(exe) == 0;
     }
 
     static long freeBytes(File dir) {
@@ -96,8 +153,11 @@ final class GameImporter {
             String rootId = DocumentsContract.getTreeDocumentId(tree);
             List<Doc> all = list(tree, rootId, "", 0, new ArrayList<>());
             String prefix = findPrefix(all);
-            if (prefix == null)
-                return new Result(false, S.t(R.string.imp_no_exe_dir), 0, 0);
+            if (prefix == null) {
+                boolean updater = all.stream().anyMatch(d -> d.rel.toLowerCase(Locale.ROOT).endsWith("/assassinscreedii.exe")
+                        || d.rel.equalsIgnoreCase("AssassinsCreedII.exe"));
+                return new Result(false, S.t(updater ? R.string.imp_not_game_exe : R.string.imp_no_exe_dir), 0, 0);
+            }
             List<Doc> files = new ArrayList<>();
             total = 0;
             for (Doc d : all) {
@@ -153,7 +213,7 @@ final class GameImporter {
             if (zipSize > freeBytes(dest) - (200L << 20))
                 return new Result(false, S.f(R.string.imp_no_space, zipSize / 1e9, freeBytes(dest) / 1e9), 0, 0);
             t0 = System.nanoTime(); done = 0;
-            int n = 0; boolean sawExe = false;
+            int n = 0; boolean sawExe = false, sawUpdater = false;
             CountingStream counted;
             try (InputStream raw = cr.openInputStream(zip)) {
                 // ZipInputStream reads 512 bytes at a time; straight from shared storage (FUSE /
@@ -164,7 +224,10 @@ final class GameImporter {
                     while ((e = zin.getNextEntry()) != null) {
                         if (cancelled) return new Result(false, S.t(R.string.imp_cancelled), n, done);
                         if (e.isDirectory()) continue;
-                        String rel = strip(e.getName().replace('\\', '/'));
+                        String entryName = e.getName().replace('\\', '/');
+                        String baseName = entryName.substring(entryName.lastIndexOf('/') + 1);
+                        if (baseName.equalsIgnoreCase("AssassinsCreedII.exe")) sawUpdater = true;
+                        String rel = strip(entryName);
                         if (rel == null || !wanted(rel)) continue;
                         File out = new File(dest, rel);
                         if (out.isFile() && e.getSize() >= 0 && out.length() == e.getSize()) { n++; continue; }
@@ -179,7 +242,7 @@ final class GameImporter {
                 }
             }
             if (!sawExe && !new File(dest, "AssassinsCreedIIGame.exe").isFile())
-                return new Result(false, S.t(R.string.imp_no_exe_zip), n, done);
+                return new Result(false, S.t(sawUpdater ? R.string.imp_not_game_exe : R.string.imp_no_exe_zip), n, done);
             return finish(n);
         } catch (Exception e) {
             return new Result(false, S.f(R.string.imp_failed, e.getMessage()), 0, done);
@@ -245,11 +308,15 @@ final class GameImporter {
     // reference game build. The runtime/JIT handles the user's local PE image.
     // Keep the import pipeline independent of the reference EXE fingerprint.
     private Result checkExe() {
-        return null;
+        int problem = exeProblem(new File(dest, "AssassinsCreedIIGame.exe"));
+        return problem == 0 ? null : new Result(false, S.t(problem), 0, done);
     }
 
     private Result finish(int n) throws IOException {
-        if (!installed(dest)) return new Result(false, S.t(R.string.imp_incomplete), n, done);
+        int problem = exeProblem(new File(dest, "AssassinsCreedIIGame.exe"));
+        if (problem != 0) return new Result(false, S.t(problem), n, done);
+        if (!new File(dest, "DataPC.forge").isFile())
+            return new Result(false, S.t(R.string.imp_incomplete), n, done);
         try (FileOutputStream o = new FileOutputStream(new File(dest, MARKER))) {
             o.write(("verification=disabled\nfiles=" + n + "\nbytes=" + done + "\n").getBytes("UTF-8"));
         }
