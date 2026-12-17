@@ -51,6 +51,18 @@ def unpack_steamstub31(src_path: str, dst_path: str) -> None:
         raise ValueError(f"RVA 0x{rva:x} not in any section")
 
     ep_off = rva_to_off(ep_rva)
+    # Some legitimate game distributions are already unpacked and have no
+    # SteamStub header before the entry point. Accept those PE32 x86 files as-is.
+    if ep_off < 0xF0:
+        machine = struct.unpack_from("<H", data, e_lfanew + 4)[0]
+        magic = struct.unpack_from("<H", data, opt_off)[0]
+        if machine != 0x014C or magic != 0x010B:
+            raise ValueError(f"Unsupported executable: machine=0x{machine:04x}, optional-header=0x{magic:04x}")
+        with open(dst_path, "wb") as f:
+            f.write(data)
+        print(f"[*] No SteamStub header; using original PE32 x86 executable: {dst_path}")
+        return
+
     hdr_raw = data[ep_off - 0xF0:ep_off]
     k = struct.unpack_from("<I", hdr_raw, 0)[0] ^ 0xC0DEC0DF
     hdr = bytearray(0xF0)
@@ -60,7 +72,18 @@ def unpack_steamstub31(src_path: str, dst_path: str) -> None:
         k = c
 
     sig0, sig1 = struct.unpack_from("<II", hdr, 0)
-    assert sig0 == 0xC0DEC0DF and sig1 == 0xC0DEC0DF, f"Bad SteamStub 3.1 magic: {sig0:#x} {sig1:#x}"
+    if sig0 != 0xC0DEC0DF or sig1 != 0xC0DEC0DF:
+        machine = struct.unpack_from("<H", data, e_lfanew + 4)[0]
+        magic = struct.unpack_from("<H", data, opt_off)[0]
+        if machine != 0x014C or magic != 0x010B:
+            raise ValueError(
+                f"Unsupported executable: machine=0x{machine:04x}, optional-header=0x{magic:04x}; "
+                f"SteamStub 3.1 magic not found ({sig0:#x}, {sig1:#x})"
+            )
+        with open(dst_path, "wb") as f:
+            f.write(data)
+        print(f"[*] No SteamStub 3.1 wrapper; using original PE32 x86 executable: {dst_path}")
+        return
 
     oep_rva = struct.unpack_from("<I", hdr, 0x20)[0]
     appid = struct.unpack_from("<I", hdr, 0x38)[0]
