@@ -323,7 +323,7 @@ static int open_output(void) {
 static void *supervisor_main(void *arg) {
     (void)arg;
     static float scratch[2 * 480];
-    uint64_t next_try = 0;
+    uint64_t next_try = 0, next_health_report = 0;
     for (;;) {
         usleep(10000);
         uint64_t now = ds_now_ns();
@@ -335,6 +335,14 @@ static void *supervisor_main(void *arg) {
         if (g_aa && !g_aa_restart) {
             aaudio_stream_state_t st = AAudioStream_getState(g_aa);
             if (st == AAUDIO_STREAM_STATE_DISCONNECTED || st == AAUDIO_STREAM_STATE_CLOSED) g_aa_restart = 1;
+            if (now >= next_health_report) {
+                int32_t xruns = AAudioStream_getXRunCount(g_aa);
+                int32_t queued = AAudioStream_getBufferSizeInFrames(g_aa);
+                int32_t rate = AAudioStream_getSampleRate(g_aa);
+                TM_INFO("DirectSound: AAudio health xruns=%d queued=%d frames (%.1f ms)",
+                        xruns, queued, rate > 0 ? queued * 1000.0 / rate : 0.0);
+                next_health_report = now + 10000000000ull;
+            }
         }
         /* no callback for 100 ms: keep the game's sound clock running ourselves; if LOW_LATENCY
          * MMAP stalls for > 300 ms on Android 15/16/17 Qualcomm, automatically fall back to NONE. */
