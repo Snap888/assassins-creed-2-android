@@ -242,16 +242,26 @@ static void mix(float *out, uint32_t frames) {
     /* health line every 10 s: how many buffers play and how loud the mix is (evidence that the
      * game's sound reaches the output; AC_AUDIO_STATS=0 turns it off) */
     static uint64_t frames_total, next_report = MIX_RATE * 10ull; static float peak; static int stats = -1;
+    static uint64_t producer_gap_window_ns;
+    static uint32_t producer_unlocks_window;
+    static int streaming_peak_window;
+    if (producer_gap_max_ns > producer_gap_window_ns) producer_gap_window_ns = producer_gap_max_ns;
+    producer_unlocks_window += producer_unlocks;
+    if (streaming_active > streaming_peak_window) streaming_peak_window = streaming_active;
     if (stats < 0) { const char *e = getenv("AC_AUDIO_STATS"); stats = !(e && *e == '0'); }
     for (uint32_t i = 0; i < 2 * frames; i++) { float a = fabsf(out[i]); if (a > peak) peak = a; }
     frames_total += frames;
     if (stats && frames_total >= next_report) {
         extern volatile uint32_t g_ds_stat_locks, g_ds_stat_nz, g_ds_stat_underruns;
         uint32_t locks = g_ds_stat_locks, nz = g_ds_stat_nz, ur = g_ds_stat_underruns;
+        uint32_t unlocks = producer_unlocks_window;
+        uint64_t write_gap = producer_gap_window_ns;
+        int stream_peak = streaming_peak_window;
         g_ds_stat_locks = 0; g_ds_stat_nz = 0; g_ds_stat_underruns = 0;
+        producer_unlocks_window = 0; producer_gap_window_ns = 0; streaming_peak_window = 0;
         next_report += MIX_RATE * 10ull;
-        TM_INFO("DirectSound: %d buffers playing (%d streaming), mix peak %.3f (last 10 s, locks=%u, nz=%u, underruns=%u, producer_unlocks=%u max_write_gap=%.1f ms)",
-                active, streaming_active, peak, locks, nz, ur, producer_unlocks, producer_gap_max_ns / 1e6);
+        TM_INFO("DirectSound: %d buffers playing (%d streaming peak), mix peak %.3f (last 10 s, locks=%u, nz=%u, underruns=%u, producer_unlocks=%u max_write_gap=%.1f ms)",
+                active, stream_peak, peak, locks, nz, ur, unlocks, write_gap / 1e6);
         peak = 0;
     }
     for (uint32_t i = 0; i < 2 * frames; i++) { float v = out[i]; out[i] = v > 1.0f ? 1.0f : v < -1.0f ? -1.0f : v; }
