@@ -21,9 +21,9 @@ $PY - "$SRC" <<'PYEOF'
 import hashlib, os, shutil, sys, zipfile
 src = sys.argv[1]
 need = {"assassinscreediigame.exe": "AssassinsCreedIIGame.exe", "binkw32.dll": "binkw32.dll"}
-want = {}
-for line in open("port/ref-hashes.sha256"):
-    h, p = line.split(); want[os.path.basename(p)] = h
+# SHA-256 pinning is intentionally disabled in the mod branch so users can
+# build against alternate local game files. The pre-generated lift catalog is
+# still version-specific; see the warning below before using a different EXE.
 found = {}
 if os.path.isdir(src):
     for root, _, files in os.walk(src):
@@ -45,10 +45,18 @@ else:
 missing = [n for n in need.values() if n not in found]
 if missing: sys.exit("not found in the game files: " + ", ".join(missing))
 for name in need.values():
-    h = hashlib.sha256(open(os.path.join("ref", name), "rb").read()).hexdigest()
-    if h != want[name]:
-        sys.exit(f"{name}: SHA-256 {h} -- this port needs the PC Steam build (expected {want[name]})")
-    print(f"  {name}: ok")
+    path = os.path.join("ref", name)
+    with open(path, "rb") as f:
+        head = f.read(0x1000)
+    if len(head) < 0x100 or head[:2] != b"MZ":
+        sys.exit(f"{name}: not a valid DOS/PE executable (MZ header missing)")
+    pe_off = int.from_bytes(head[0x3C:0x40], "little")
+    if pe_off + 6 > len(head) or head[pe_off:pe_off + 4] != b"PE\\0\\0":
+        sys.exit(f"{name}: invalid PE signature")
+    machine = int.from_bytes(head[pe_off + 4:pe_off + 6], "little")
+    if machine != 0x014c:
+        sys.exit(f"{name}: expected 32-bit x86 PE (machine=0x{machine:04x})")
+    print(f"  {name}: PE32 x86 ok (SHA-256 check disabled)")
 PYEOF
 $PY tools/unpack_steamstub.py ref/AssassinsCreedIIGame.exe work/AssassinsCreedIIGame.unpacked.exe
 step "2/7 third-party sources"
