@@ -62,8 +62,16 @@ static _Atomic int g_output_rate = MIX_RATE;
 
 typedef struct { float x, y, z; } vec3;
 
-/* Unlock publishes immutable PCM snapshots; the mixer never reads memory while the game writes it. */
-typedef struct ds_pcm { int refs; uint8_t samples[]; } ds_pcm;
+/* Unlock publishes immutable, page-shared PCM snapshots. A streaming game may
+ * unlock dozens of small chunks per frame; cloning the complete 115 KB buffer
+ * on every unlock caused hundreds of MB/s of needless copying and allocator
+ * churn. Copy-on-write 4 KB pages keep callback snapshots immutable while only
+ * the pages touched by the guest producer are copied. */
+#define DS_PCM_PAGE_SHIFT 12u
+#define DS_PCM_PAGE_SIZE (1u << DS_PCM_PAGE_SHIFT)
+#define DS_PCM_PAGE_MASK (DS_PCM_PAGE_SIZE - 1u)
+typedef struct ds_pcm_page { int refs; uint8_t samples[DS_PCM_PAGE_SIZE]; } ds_pcm_page;
+typedef struct ds_pcm { int refs; uint32_t page_count; ds_pcm_page *pages[]; } ds_pcm;
 typedef struct { uint32_t va, bytes; int refs; ds_pcm *pcm; } ds_data;
 
 typedef struct ds_buffer {
@@ -119,16 +127,107 @@ static uint64_t ds_now_ns(void) {
     return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
 }
 
+static ds_pcm *pcm_create(uint32_t bytes, int silence8) {
+    uint32_t pages = (bytes + DS_PCM_PAGE_MASK) >> DS_PCM_PAGE_SHIFT;
+    ds_pcm *pcm = calloc(1, sizeof(*pcm) + (size_t)pages * sizeof(pcm->pages[0]));
+    if (!pcm) return NULL;
+    pcm->refs = 1;
+    pcm->page_count = pages;
+    for (uint32_t i = 0; i < pages; i++) {
+        pcm->pages[i] = malloc(sizeof(ds_pcm_page));
+        if (!pcm->pages[i]) {
+            for (uint32_t j = 0; j < i; j++) free(pcm->pages[j]);
+            free(pcm);
+            return NULL;
+        }
+        pcm->pages[i]->refs = 1;
+        memset(pcm->pages[i]->samples, silence8 ? 0x80 : 0, DS_PCM_PAGE_SIZE);
+    }
+    return pcm;
+}
+
+static void pcm_unref(ds_pcm *pcm) {
+    if (!pcm || __atomic_sub_fetch(&pcm->refs, 1, __ATOMIC_ACQ_REL) != 0) return;
+    for (uint32_t i = 0; i < pcm->page_count; i++) {
+        ds_pcm_page *page = pcm->pages[i];
+        if (__atomic_sub_fetch(&page->refs, 1, __ATOMIC_ACQ_REL) == 0) free(page);
+    }
+    free(pcm);
+}
+
+static ds_pcm *pcm_clone_patch(ds_pcm *old, uint32_t bytes,
+                               uint32_t o1, uint32_t p1, uint32_t n1,
+                               uint32_t o2, uint32_t p2, uint32_t n2) {
+    if (!old) return NULL;
+    ds_pcm *next = malloc(sizeof(*next) + (size_t)old->page_count * sizeof(next->pages[0]));
+    if (!next) return NULL;
+    next->refs = 1;
+    next->page_count = old->page_count;
+    for (uint32_t i = 0; i < old->page_count; i++) {
+        next->pages[i] = old->pages[i];
+        __atomic_add_fetch(&next->pages[i]->refs, 1, __ATOMIC_RELAXED);
+    }
+
+    /* Clone each touched page once, then apply the one or two Lock regions. */
+    uint8_t touched[/* max DS buffer pages */ 512] = {0};
+    if (next->page_count > sizeof(touched)) { pcm_unref(next); return NULL; }
+    const uint32_t offs[2] = { o1, o2 }, ptrs[2] = { p1, p2 }, lens[2] = { n1, n2 };
+    for (int r = 0; r < 2; r++) {
+        if (!lens[r]) continue;
+        uint32_t first = offs[r] >> DS_PCM_PAGE_SHIFT;
+        uint32_t last = (offs[r] + lens[r] - 1u) >> DS_PCM_PAGE_SHIFT;
+        for (uint32_t i = first; i <= last; i++) {
+            if (!touched[i]) {
+                ds_pcm_page *copy = malloc(sizeof(*copy));
+                if (!copy) { pcm_unref(next); return NULL; }
+                copy->refs = 1;
+                memcpy(copy->samples, next->pages[i]->samples, DS_PCM_PAGE_SIZE);
+                ds_pcm_page *shared = next->pages[i];
+                next->pages[i] = copy;
+                if (__atomic_sub_fetch(&shared->refs, 1, __ATOMIC_ACQ_REL) == 0) free(shared);
+                touched[i] = 1;
+            }
+        }
+        uint32_t done = 0;
+        while (done < lens[r]) {
+            uint32_t off = offs[r] + done;
+            uint32_t page = off >> DS_PCM_PAGE_SHIFT;
+            uint32_t in_page = off & DS_PCM_PAGE_MASK;
+            uint32_t chunk = DS_PCM_PAGE_SIZE - in_page;
+            if (chunk > lens[r] - done) chunk = lens[r] - done;
+            memcpy(next->pages[page]->samples + in_page, G2H(ptrs[r] + done), chunk);
+            done += chunk;
+        }
+    }
+    (void)bytes;
+    return next;
+}
+
+static uint8_t pcm_read8(const ds_pcm *pcm, uint32_t off) {
+    return pcm->pages[off >> DS_PCM_PAGE_SHIFT]->samples[off & DS_PCM_PAGE_MASK];
+}
+
+static int16_t pcm_read16(const ds_pcm *pcm, uint32_t off) {
+    int16_t value;
+    memcpy(&value, pcm->pages[off >> DS_PCM_PAGE_SHIFT]->samples + (off & DS_PCM_PAGE_MASK), sizeof(value));
+    return value;
+}
+
+
 static void signal_event(uint32_t h) {
     tm_object *o = tm_handle_get(h, TMO_EVENT);
     if (!o) return;
     tm_sync_lock(); o->signaled = 1; tm_sync_wake(o); tm_sync_unlock();
 }
 
-static float sample_at(const uint8_t *d, uint32_t frame, int ch, const ds_buffer *b) {
+static float sample_at(const ds_pcm *pcm, const uint8_t *d, uint32_t frame, int ch, const ds_buffer *b) {
     uint32_t off = frame * b->block + (uint32_t)(ch < b->channels ? ch : 0) * (b->bits / 8u);
+    if (pcm) {
+        if (b->bits == 8) return ((int)pcm_read8(pcm, off) - 128) / 128.0f;
+        return pcm_read16(pcm, off) / 32768.0f;
+    }
     if (b->bits == 8) return ((int)d[off] - 128) / 128.0f;
-    int16_t s; memcpy(&s, d + off, 2); return s / 32768.0f;
+    int16_t value; memcpy(&value, d + off, 2); return value / 32768.0f;
 }
 
 static void gains(const ds_buffer *b, float *gl, float *gr) {
@@ -306,14 +405,14 @@ static void mix(float *out, uint32_t frames) {
             uint32_t a = (uint32_t)pos;
             uint32_t next = a + 1 < v->count ? a + 1 : (v->looping ? 0 : a);
             float frac = (float)(pos - a);
-            float l0 = sample_at(d, a, 0, &meta), l1 = sample_at(d, next, 0, &meta);
-            float r0 = sample_at(d, a, 1, &meta), r1 = sample_at(d, next, 1, &meta);
+            float l0 = sample_at(v->pcm, d, a, 0, &meta), l1 = sample_at(v->pcm, d, next, 0, &meta);
+            float r0 = sample_at(v->pcm, d, a, 1, &meta), r1 = sample_at(v->pcm, d, next, 1, &meta);
             float gain = v->streaming ? env : 1.0f;
             out[2 * k] += (l0 + (l1 - l0) * frac) * v->gl * gain;
             out[2 * k + 1] += (r0 + (r1 - r0) * frac) * v->gr * gain;
             pos += v->step;
         }
-        if (v->pcm && __atomic_sub_fetch(&v->pcm->refs, 1, __ATOMIC_ACQ_REL) == 0) free(v->pcm);
+        pcm_unref(v->pcm);
         buf_unref(v->owner);
     }
 
@@ -587,7 +686,7 @@ static void buf_unref(void *h) {
     if (remaining > 0) { pthread_mutex_unlock(&g_ds.mu); return; }
     for (int i = 0; i < MAX_VOICES; i++) if (g_ds.voices[i] == b) g_ds.voices[i] = NULL;
     pthread_mutex_unlock(&g_ds.mu);
-    if (b->data && --b->data->refs == 0) { tm_gfree(b->data->va); if (b->data->pcm && __atomic_sub_fetch(&b->data->pcm->refs, 1, __ATOMIC_ACQ_REL) == 0) free(b->data->pcm); free(b->data); }
+    if (b->data && --b->data->refs == 0) { tm_gfree(b->data->va); pcm_unref(b->data->pcm); free(b->data); }
     free(b);
 }
 static uint32_t new_iface(tm_com_class *c, ds_buffer *b) { __atomic_add_fetch(&b->refs, 1, __ATOMIC_RELAXED); return tm_com_new(c, b); }
@@ -678,16 +777,15 @@ static void ds_CreateSoundBuffer(void) {
     bytes -= bytes % b->block;
     b->data = calloc(1, sizeof *b->data);
     b->data->bytes = bytes; b->data->refs = 1; b->data->va = tm_galloc(bytes);
-    b->data->pcm = malloc(sizeof(ds_pcm) + bytes);
-    if (b->data->pcm) { b->data->pcm->refs = 1; memset(b->data->pcm->samples, b->bits == 8 ? 0x80 : 0, bytes); }
-    if (!b->data->va || !b->data->pcm) { if (b->data->va) tm_gfree(b->data->va); free(b->data->pcm); free(b->data); free(b); RET(DSERR_OUTOFMEMORY, 4); }
+    b->data->pcm = pcm_create(bytes, b->bits == 8);
+    if (!b->data->va || !b->data->pcm) { if (b->data->va) tm_gfree(b->data->va); pcm_unref(b->data->pcm); free(b->data); free(b); RET(DSERR_OUTOFMEMORY, 4); }
     memset(G2H(b->data->va), b->bits == 8 ? 0x80 : 0, bytes);
     pthread_mutex_lock(&g_ds.mu);
     int slot = -1;
     for (int i = 0; i < MAX_VOICES; i++) if (!g_ds.voices[i]) { slot = i; break; }
     if (slot >= 0) g_ds.voices[slot] = b;
     pthread_mutex_unlock(&g_ds.mu);
-    if (slot < 0) { tm_gfree(b->data->va); free(b->data->pcm); free(b->data); free(b); TM_WARN("DirectSound: out of voices"); RET(DSERR_OUTOFMEMORY, 4); }
+    if (slot < 0) { tm_gfree(b->data->va); pcm_unref(b->data->pcm); free(b->data); free(b); TM_WARN("DirectSound: out of voices"); RET(DSERR_OUTOFMEMORY, 4); }
     wr32(out, new_iface(&c_buf, b));
     TM_INFO("DirectSound: CreateSoundBuffer flags=%08X bytes=%u tag=%04X rate=%uHz freq=%uHz ch=%u bits=%u block=%u avg=%u duration=%.1fms handle=%08X", flags, bytes, b->format_tag, b->rate, b->frequency, b->channels, b->bits, b->block, b->avg_bytes, (double)(bytes / b->block) * 1000.0 / (double)b->rate, rd32(out));
     RET(DS_OK, 4);
@@ -905,18 +1003,9 @@ static void b_Unlock(void) {
             if (old) __atomic_add_fetch(&old->refs, 1, __ATOMIC_RELAXED);
             pthread_mutex_unlock(&g_ds.mu);
 
-            ds_pcm *next = NULL;
-            if (old) {
-                next = malloc(sizeof(ds_pcm) + bytes);
-                if (next) {
-                    next->refs = 1;
-                    memcpy(next->samples, old->samples, bytes);
-                    if (n1) memcpy(next->samples + o1, G2H(p1), n1);
-                    if (n2) memcpy(next->samples + o2, G2H(p2), n2);
-                } else {
-                    TM_WARN("DirectSound: PCM snapshot allocation failed (%u bytes)", bytes);
-                }
-            }
+            ds_pcm *next = old ? pcm_clone_patch(old, bytes, o1, p1, n1, o2, p2, n2) : NULL;
+            if (old && !next)
+                TM_WARN("DirectSound: PCM page snapshot allocation failed (%u bytes)", bytes);
 
             pthread_mutex_lock(&g_ds.mu);
             if (next && b->data->pcm == old) {
@@ -924,7 +1013,7 @@ static void b_Unlock(void) {
                 next = NULL;
                 published = 1;
                 /* Drop the old snapshot's buffer-ownership reference. */
-                if (__atomic_sub_fetch(&old->refs, 1, __ATOMIC_ACQ_REL) == 0) free(old);
+                pcm_unref(old);
             }
             if (published) {
                 if (b->playing && b->looping) {
@@ -944,8 +1033,8 @@ static void b_Unlock(void) {
                 b->frames_since_unlock = 0.0;
             }
             pthread_mutex_unlock(&g_ds.mu);
-            if (next) free(next);
-            if (old && __atomic_sub_fetch(&old->refs, 1, __ATOMIC_ACQ_REL) == 0) free(old);
+            pcm_unref(next);
+            pcm_unref(old);
         } else {
             TM_WARN("DirectSound: invalid Unlock range h=%08X base=%08X bytes=%u p1=%08X n1=%u p2=%08X n2=%u",
                     ARG(0), base, bytes, p1, n1, p2, n2);
