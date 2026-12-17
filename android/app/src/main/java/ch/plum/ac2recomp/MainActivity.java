@@ -469,11 +469,18 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
 
     void refreshLauncher() {
         File g = gameDir();
+        File exe = new File(g, "AssassinsCreedIIGame.exe");
+        if (exe.isFile()) {
+            int problem = GameImporter.exeProblem(exe);
+            if (problem != 0) {
+                launcher.setReady(false, S.t(problem));
+                return;
+            }
+        }
         if (!gameReady()) {
             launcher.setReady(false, S.t(R.string.need_game));
             return;
         }
-        // Import no longer pins the executable to a reference SHA-256.
         launcher.setReady(true, S.f(R.string.ready_detail, dirSize(g) / 1e9));
     }
 
