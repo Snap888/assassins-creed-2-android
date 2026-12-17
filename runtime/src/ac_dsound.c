@@ -52,6 +52,12 @@
 
 #define MIX_RATE 48000
 #define MAX_VOICES 512
+
+/* PCM is mixed against the device's negotiated output rate, not the requested
+ * 48 kHz rate. Exclusive Android routes may negotiate 44.1 kHz (or another
+ * native rate); treating those output frames as 48 kHz changes pitch and
+ * playback speed. Non-Android timer output remains fixed at MIX_RATE. */
+static _Atomic int g_output_rate = MIX_RATE;
 #define MAX_NOTIFY 64
 
 typedef struct { float x, y, z; } vec3;
@@ -197,7 +203,9 @@ static void mix(float *out, uint32_t frames) {
         v->channels = b->channels;
         v->bits = b->bits;
         v->pos = b->pos;
-        v->step = (double)b->frequency / MIX_RATE;
+        int output_rate = atomic_load_explicit(&g_output_rate, memory_order_relaxed);
+        if (output_rate < 8000 || output_rate > 192000) output_rate = MIX_RATE;
+        v->step = (double)b->frequency / (double)output_rate;
         v->streaming = b->looping && b->streaming;
         v->looping = b->looping;
         v->frames_since_unlock = b->frames_since_unlock;
@@ -412,6 +420,10 @@ static int open_output_mode(int use_none, int exclusive) {
     int ok = AAudioStreamBuilder_openStream(bld, &st) == AAUDIO_OK;
     AAudioStreamBuilder_delete(bld);
     if (!ok) return 0;
+    int32_t actual_rate = AAudioStream_getSampleRate(st);
+    if (actual_rate < 8000 || actual_rate > 192000) actual_rate = MIX_RATE;
+    /* Publish the negotiated rate before starting callbacks. */
+    atomic_store_explicit(&g_output_rate, actual_rate, memory_order_relaxed);
     int32_t burst = AAudioStream_getFramesPerBurst(st);
     int32_t cap = AAudioStream_getBufferCapacityInFrames(st);
     /* Keep hardware latency low. Prefer a short 4-burst queue; exclusive
@@ -426,9 +438,9 @@ static int open_output_mode(int use_none, int exclusive) {
     g_aa_last_cb = ds_now_ns();
     int32_t actual_perf = AAudioStream_getPerformanceMode(st);
     int32_t actual_sharing = AAudioStream_getSharingMode(st);
-    TM_INFO("DirectSound: AAudio output %d Hz stereo float (requested=%s/%s actual=%s/%s burst=%d buf=%d cap=%d callback=%d)",
-            AAudioStream_getSampleRate(st), use_none ? "NONE" : "LOW_LATENCY",
-            exclusive ? "EXCLUSIVE" : "SHARED",
+    TM_INFO("DirectSound: AAudio output %d Hz stereo float (mix_rate=%d requested=%s/%s actual=%s/%s burst=%d buf=%d cap=%d callback=%d)",
+            actual_rate, atomic_load_explicit(&g_output_rate, memory_order_relaxed),
+            use_none ? "NONE" : "LOW_LATENCY", exclusive ? "EXCLUSIVE" : "SHARED",
             actual_perf == AAUDIO_PERFORMANCE_MODE_LOW_LATENCY ? "LOW_LATENCY" :
                 actual_perf == AAUDIO_PERFORMANCE_MODE_POWER_SAVING ? "POWER_SAVING" : "NONE",
             actual_sharing == AAUDIO_SHARING_MODE_EXCLUSIVE ? "EXCLUSIVE" : "SHARED",
