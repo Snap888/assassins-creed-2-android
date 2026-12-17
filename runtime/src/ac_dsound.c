@@ -358,6 +358,12 @@ static _Atomic uint64_t g_aa_last_cb;
 static _Atomic uint64_t g_aa_max_gap_ns;
 static _Atomic uint64_t g_aa_max_work_ns;
 static _Atomic uint32_t g_aa_cb_count;
+/* AAudio callback and the watchdog's silent clock-advance fallback can overlap
+ * when a stalled callback resumes. They must never advance DirectSound cursors
+ * or mix the same voices concurrently. The real-time callback never waits. */
+static _Atomic int g_aa_mix_busy;
+static _Atomic uint32_t g_aa_mix_contention;
+static _Atomic uint32_t g_aa_fallback_mixes;
 static void aa_atomic_max(_Atomic uint64_t *dst, uint64_t value) {
     uint64_t old = atomic_load_explicit(dst, memory_order_relaxed);
     while (value > old && !atomic_compare_exchange_weak_explicit(
@@ -368,8 +374,17 @@ static aaudio_data_callback_result_t aa_cb(AAudioStream *s, void *u, void *data,
     uint64_t start = ds_now_ns();
     uint64_t previous = atomic_exchange_explicit(&g_aa_last_cb, start, memory_order_relaxed);
     if (previous && start > previous) aa_atomic_max(&g_aa_max_gap_ns, start - previous);
-    if (g_paused) memset(data, 0, sizeof(float) * 2 * (size_t)frames);
-    else mix((float *)data, (uint32_t)frames);
+    /* Never block the AAudio real-time thread. If the supervisor is advancing
+     * the game clock after a callback stall, output silence for this one callback
+     * rather than mixing/advancing every DirectSound voice twice concurrently. */
+    if (atomic_exchange_explicit(&g_aa_mix_busy, 1, memory_order_acquire)) {
+        memset(data, 0, sizeof(float) * 2 * (size_t)frames);
+        atomic_fetch_add_explicit(&g_aa_mix_contention, 1, memory_order_relaxed);
+    } else {
+        if (g_paused) memset(data, 0, sizeof(float) * 2 * (size_t)frames);
+        else mix((float *)data, (uint32_t)frames);
+        atomic_store_explicit(&g_aa_mix_busy, 0, memory_order_release);
+    }
     aa_atomic_max(&g_aa_max_work_ns, ds_now_ns() - start);
     atomic_fetch_add_explicit(&g_aa_cb_count, 1, memory_order_relaxed);
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
@@ -450,9 +465,11 @@ static void *supervisor_main(void *arg) {
                 uint64_t max_gap = atomic_exchange_explicit(&g_aa_max_gap_ns, 0, memory_order_relaxed);
                 uint64_t max_work = atomic_exchange_explicit(&g_aa_max_work_ns, 0, memory_order_relaxed);
                 uint32_t callbacks = atomic_exchange_explicit(&g_aa_cb_count, 0, memory_order_relaxed);
-                TM_INFO("DirectSound: AAudio health xruns=%d queued=%d frames (%.1f ms) callbacks=%u max_gap=%.2f ms max_mix=%.2f ms",
+                uint32_t contention = atomic_exchange_explicit(&g_aa_mix_contention, 0, memory_order_relaxed);
+                uint32_t fallback_mixes = atomic_exchange_explicit(&g_aa_fallback_mixes, 0, memory_order_relaxed);
+                TM_INFO("DirectSound: AAudio health xruns=%d queued=%d frames (%.1f ms) callbacks=%u max_gap=%.2f ms max_mix=%.2f ms mix_contention=%u fallback_mixes=%u",
                         xruns, queued, rate > 0 ? queued * 1000.0 / rate : 0.0, callbacks,
-                        max_gap / 1e6, max_work / 1e6);
+                        max_gap / 1e6, max_work / 1e6, contention, fallback_mixes);
                 next_health_report = now + 10000000000ull;
             }
         }
@@ -468,7 +485,15 @@ static void *supervisor_main(void *arg) {
         if (!g_paused && age > 100000000ull) {
             static uint64_t warned;
             if (now - warned > 10000000000ull) { warned = now; TM_WARN("DirectSound: no audio callback for %llu ms, mixing without output", (unsigned long long)(age / 1000000ull)); }
-            mix(scratch, 480);
+            /* This path only advances DirectSound cursors into silence while
+             * AAudio is stalled. Serialize it with aa_cb(): callbacks may resume
+             * at any instant, and a double mix would advance play cursors twice,
+             * race voice state, and produce skips/crackles plus A/V drift. */
+            if (!atomic_exchange_explicit(&g_aa_mix_busy, 1, memory_order_acquire)) {
+                mix(scratch, 480);
+                atomic_store_explicit(&g_aa_mix_busy, 0, memory_order_release);
+                atomic_fetch_add_explicit(&g_aa_fallback_mixes, 1, memory_order_relaxed);
+            }
         }
     }
     return NULL;
