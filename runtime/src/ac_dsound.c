@@ -515,8 +515,12 @@ static int start_output(void) {
 static ds_buffer *buf_of(uint32_t obj) { return (ds_buffer *)tm_com_host(obj); }
 static void buf_unref(void *h) {
     ds_buffer *b = h;
-    if (__atomic_sub_fetch(&b->refs, 1, __ATOMIC_ACQ_REL) > 0) return;
+    /* Serialize final release with mixer snapshot acquisition. Otherwise a
+     * final COM Release could reach zero just before the callback takes a
+     * reference from the voice table. */
     pthread_mutex_lock(&g_ds.mu);
+    int remaining = __atomic_sub_fetch(&b->refs, 1, __ATOMIC_ACQ_REL);
+    if (remaining > 0) { pthread_mutex_unlock(&g_ds.mu); return; }
     for (int i = 0; i < MAX_VOICES; i++) if (g_ds.voices[i] == b) g_ds.voices[i] = NULL;
     pthread_mutex_unlock(&g_ds.mu);
     if (b->data && --b->data->refs == 0) { tm_gfree(b->data->va); free(b->data); }
