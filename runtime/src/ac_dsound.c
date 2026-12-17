@@ -336,11 +336,12 @@ static void *supervisor_main(void *arg) {
             aaudio_stream_state_t st = AAudioStream_getState(g_aa);
             if (st == AAUDIO_STREAM_STATE_DISCONNECTED || st == AAUDIO_STREAM_STATE_CLOSED) g_aa_restart = 1;
             if (now >= next_health_report) {
-                int32_t xruns = AAudioStream_getXRunCount(g_aa);
+                int32_t xruns = -1;
+                aaudio_result_t xr = AAudioStream_getXRunCount(g_aa, &xruns);
                 int32_t queued = AAudioStream_getBufferSizeInFrames(g_aa);
                 int32_t rate = AAudioStream_getSampleRate(g_aa);
-                TM_INFO("DirectSound: AAudio health xruns=%d queued=%d frames (%.1f ms)",
-                        xruns, queued, rate > 0 ? queued * 1000.0 / rate : 0.0);
+                TM_INFO("DirectSound: AAudio health xruns=%d (query=%d) queued=%d frames (%.1f ms)",
+                        xruns, xr, queued, rate > 0 ? queued * 1000.0 / rate : 0.0);
                 next_health_report = now + 10000000000ull;
             }
         }
