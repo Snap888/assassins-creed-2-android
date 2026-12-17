@@ -169,15 +169,15 @@ static ds_pcm *pcm_clone_patch(ds_pcm *old, uint32_t bytes,
     }
 
     /* Clone each touched page once, then apply the one or two Lock regions. */
-    uint8_t touched[/* max DS buffer pages */ 512] = {0};
-    if (next->page_count > sizeof(touched)) { pcm_unref(next); return NULL; }
     const uint32_t offs[2] = { o1, o2 }, ptrs[2] = { p1, p2 }, lens[2] = { n1, n2 };
     for (int r = 0; r < 2; r++) {
         if (!lens[r]) continue;
         uint32_t first = offs[r] >> DS_PCM_PAGE_SHIFT;
         uint32_t last = (offs[r] + lens[r] - 1u) >> DS_PCM_PAGE_SHIFT;
         for (uint32_t i = first; i <= last; i++) {
-            if (!touched[i]) {
+            /* Pointer inequality means this page was already cloned for the
+             * other Lock segment; no fixed upper limit on buffer page count. */
+            if (next->pages[i] == old->pages[i]) {
                 ds_pcm_page *copy = malloc(sizeof(*copy));
                 if (!copy) { pcm_unref(next); return NULL; }
                 copy->refs = 1;
@@ -185,7 +185,6 @@ static ds_pcm *pcm_clone_patch(ds_pcm *old, uint32_t bytes,
                 ds_pcm_page *shared = next->pages[i];
                 next->pages[i] = copy;
                 if (__atomic_sub_fetch(&shared->refs, 1, __ATOMIC_ACQ_REL) == 0) free(shared);
-                touched[i] = 1;
             }
         }
         uint32_t done = 0;
