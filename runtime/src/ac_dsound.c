@@ -278,9 +278,7 @@ static void mix(float *out, uint32_t frames) {
         meta.channels = v->channels; meta.bits = v->bits; meta.block = (uint16_t)v->block;
         const uint8_t *d = G2H(v->va);
         double pos = v->pos;
-        double fs = v->frames_since_unlock;
-        /* Recover the beginning of the interval from the committed cursor state. */
-        double fs_start = fs - v->step * frames;
+        double fs_start = v->frames_since_unlock;
         float env = v->env;
         double limit = v->count > 192u ? (double)(v->count - 192u) : 0.0;
         for (uint32_t k = 0; k < v->render_frames; k++) {
@@ -297,7 +295,7 @@ static void mix(float *out, uint32_t frames) {
             uint32_t next = a + 1 < v->count ? a + 1 : (v->looping ? 0 : a);
             float frac = (float)(pos - a);
             float l0 = sample_at(d, a, 0, &meta), l1 = sample_at(d, next, 0, &meta);
-            float r0 = sample_at(d, next, 1, &meta), r1 = sample_at(d, next, 1, &meta);
+            float r0 = sample_at(d, a, 1, &meta), r1 = sample_at(d, next, 1, &meta);
             float gain = v->streaming ? env : 1.0f;
             out[2 * k] += (l0 + (l1 - l0) * frac) * v->gl * gain;
             out[2 * k + 1] += (r0 + (r1 - r0) * frac) * v->gr * gain;
