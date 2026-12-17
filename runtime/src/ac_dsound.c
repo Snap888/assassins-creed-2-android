@@ -896,22 +896,35 @@ static void b_Unlock(void) {
             o1 = n1 ? p1 - base : UINT32_MAX;
             o2 = n2 ? p2 - base : UINT32_MAX;
             uint64_t now = ds_now_ns();
+            /* Pin the previous immutable snapshot under the short state lock,
+             * then allocate/copy/patch outside it. The AAudio callback only needs
+             * this mutex to acquire a reference; it must not wait behind a full
+             * 115 KB ring-buffer copy performed by the guest producer. */
             pthread_mutex_lock(&g_ds.mu);
-            /* Publish only a complete, in-range Lock result. Invalid pointers or
-             * lengths must not reset the stream watchdog or expose stale PCM. */
-            if (b->data->pcm) {
-                ds_pcm *next = malloc(sizeof(ds_pcm) + bytes);
+            ds_pcm *old = b->data->pcm;
+            if (old) __atomic_add_fetch(&old->refs, 1, __ATOMIC_RELAXED);
+            pthread_mutex_unlock(&g_ds.mu);
+
+            ds_pcm *next = NULL;
+            if (old) {
+                next = malloc(sizeof(ds_pcm) + bytes);
                 if (next) {
                     next->refs = 1;
-                    memcpy(next->samples, b->data->pcm->samples, bytes);
+                    memcpy(next->samples, old->samples, bytes);
                     if (n1) memcpy(next->samples + o1, G2H(p1), n1);
                     if (n2) memcpy(next->samples + o2, G2H(p2), n2);
-                    ds_pcm *old = b->data->pcm; b->data->pcm = next;
-                    if (__atomic_sub_fetch(&old->refs, 1, __ATOMIC_ACQ_REL) == 0) free(old);
-                    published = 1;
                 } else {
                     TM_WARN("DirectSound: PCM snapshot allocation failed (%u bytes)", bytes);
                 }
+            }
+
+            pthread_mutex_lock(&g_ds.mu);
+            if (next && b->data->pcm == old) {
+                b->data->pcm = next;
+                next = NULL;
+                published = 1;
+                /* Drop the old snapshot's buffer-ownership reference. */
+                if (__atomic_sub_fetch(&old->refs, 1, __ATOMIC_ACQ_REL) == 0) free(old);
             }
             if (published) {
                 if (b->playing && b->looping) {
@@ -931,6 +944,8 @@ static void b_Unlock(void) {
                 b->frames_since_unlock = 0.0;
             }
             pthread_mutex_unlock(&g_ds.mu);
+            if (next) free(next);
+            if (old && __atomic_sub_fetch(&old->refs, 1, __ATOMIC_ACQ_REL) == 0) free(old);
         } else {
             TM_WARN("DirectSound: invalid Unlock range h=%08X base=%08X bytes=%u p1=%08X n1=%u p2=%08X n2=%u",
                     ARG(0), base, bytes, p1, n1, p2, n2);
