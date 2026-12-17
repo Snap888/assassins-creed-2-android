@@ -799,17 +799,10 @@ static void ds_CreateSoundBuffer(void) {
         TM_WARN("DirectSound: CreateSoundBuffer bad format/size (%u bytes)", bytes);
         free(b); RET(DSERR_BADFORMAT, 4);
     }
+    /* Preserve the exact DirectSound ring size requested by the game.
+     * Expanding a guest-visible ring changes the game's write/play cursor
+     * scheduling and can corrupt streaming audio even when underruns vanish. */
     uint32_t requested_bytes = bytes;
-    /* Small GETCURRENTPOSITION2 buffers are commonly used as streaming rings.
-     * AC2's 16 KiB / 48 kHz stereo ring holds only 85 ms, while the guest audio
-     * producer can be descheduled for 130-150 ms by the renderer. Keep the
-     * guest-visible DirectSound ring larger so the producer has real slack.
-     * GetCaps/Lock/play-cursor all use this actual size, so the game naturally
-     * fills and advances through the expanded ring. Do not inflate static or
-     * already-large buffers. */
-    if ((flags & DSBCAPS_GETCURRENTPOSITION2) && bytes >= 8192u && bytes <= 32768u) {
-        if (bytes <= (64u << 20) / 4u) bytes *= 4u;
-    }
     bytes -= bytes % b->block;
     b->data = calloc(1, sizeof *b->data);
     pthread_mutex_init(&b->data->pcm_mu, NULL);
