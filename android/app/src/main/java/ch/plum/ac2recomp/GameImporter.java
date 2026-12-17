@@ -253,7 +253,7 @@ final class GameImporter {
     private Result finish(int n) throws IOException {
         if (!installed(dest)) return new Result(false, S.t(R.string.imp_incomplete), n, done);
         try (FileOutputStream o = new FileOutputStream(new File(dest, MARKER))) {
-            o.write(("verification=disabled\\nfiles=" + n + "\\nbytes=" + done + "\\n").getBytes("UTF-8"));
+            o.write(("verification=disabled\nfiles=" + n + "\\nbytes=" + done + "\\n").getBytes("UTF-8"));
         }
         return new Result(true, S.f(R.string.imp_done, n, done / 1e9), n, done);
     }
