@@ -72,14 +72,11 @@ typedef struct { float x, y, z; } vec3;
 #define DS_PCM_PAGE_MASK (DS_PCM_PAGE_SIZE - 1u)
 typedef struct ds_pcm_page { int refs; uint8_t samples[DS_PCM_PAGE_SIZE]; } ds_pcm_page;
 typedef struct ds_pcm { int refs; uint32_t page_count; ds_pcm_page *pages[]; } ds_pcm;
-typedef struct { uint32_t va, bytes; int refs; ds_pcm *pcm; } ds_data;
+typedef struct { uint32_t va, bytes; int refs; ds_pcm *pcm; pthread_mutex_t pcm_mu; } ds_data;
 
 typedef struct ds_buffer {
     int refs;
-    /* Serialize concurrent guest Unlock publishers without holding g_ds.mu
-     * during page cloning. Otherwise a stale snapshot can silently discard a
-     * second producer's PCM patch. */
-    pthread_mutex_t pcm_mu;                       /* live interface objects (buffer, 3D, notify) */
+    /* live interface objects (buffer, 3D, notify) */
     int primary;
     uint32_t flags;
     ds_data *data;
@@ -712,8 +709,7 @@ static void buf_unref(void *h) {
     if (remaining > 0) { pthread_mutex_unlock(&g_ds.mu); return; }
     for (int i = 0; i < MAX_VOICES; i++) if (g_ds.voices[i] == b) g_ds.voices[i] = NULL;
     pthread_mutex_unlock(&g_ds.mu);
-    if (b->data && --b->data->refs == 0) { tm_gfree(b->data->va); pcm_unref(b->data->pcm); free(b->data); }
-    pthread_mutex_destroy(&b->pcm_mu);
+    if (b->data && --b->data->refs == 0) { tm_gfree(b->data->va); pcm_unref(b->data->pcm); pthread_mutex_destroy(&b->data->pcm_mu); free(b->data); }
     free(b);
 }
 static uint32_t new_iface(tm_com_class *c, ds_buffer *b) { __atomic_add_fetch(&b->refs, 1, __ATOMIC_RELAXED); return tm_com_new(c, b); }
@@ -791,7 +787,6 @@ static void ds_CreateSoundBuffer(void) {
     uint32_t size = rd32(desc), flags = rd32(desc + 4), bytes = rd32(desc + 8), wfx = rd32(desc + 16);
     if (size != 20 && size != 36) RET(DSERR_INVALIDPARAM, 4);
     ds_buffer *b = calloc(1, sizeof *b);
-    pthread_mutex_init(&b->pcm_mu, NULL);
     b->flags = flags | DSBCAPS_LOCSOFTWARE; b->min_dist = 1.0f; b->max_dist = 1e9f;
     if (flags & DSBCAPS_PRIMARYBUFFER) {
         b->primary = 1; b->channels = 2; b->bits = 16; b->block = 4; b->rate = b->frequency = 44100; b->format_tag = 1; b->avg_bytes = 44100u * 4u;
@@ -800,20 +795,21 @@ static void ds_CreateSoundBuffer(void) {
     }
     if (!parse_format(wfx, b) || !bytes || bytes > (64u << 20)) {
         TM_WARN("DirectSound: CreateSoundBuffer bad format/size (%u bytes)", bytes);
-        pthread_mutex_destroy(&b->pcm_mu); free(b); RET(DSERR_BADFORMAT, 4);
+        free(b); RET(DSERR_BADFORMAT, 4);
     }
     bytes -= bytes % b->block;
     b->data = calloc(1, sizeof *b->data);
+    pthread_mutex_init(&b->data->pcm_mu, NULL);
     b->data->bytes = bytes; b->data->refs = 1; b->data->va = tm_galloc(bytes);
     b->data->pcm = pcm_create(bytes, b->bits == 8);
-    if (!b->data->va || !b->data->pcm) { if (b->data->va) tm_gfree(b->data->va); pcm_unref(b->data->pcm); free(b->data); pthread_mutex_destroy(&b->pcm_mu); free(b); RET(DSERR_OUTOFMEMORY, 4); }
+    if (!b->data->va || !b->data->pcm) { if (b->data->va) tm_gfree(b->data->va); pcm_unref(b->data->pcm); pthread_mutex_destroy(&b->data->pcm_mu); free(b->data); free(b); RET(DSERR_OUTOFMEMORY, 4); }
     memset(G2H(b->data->va), b->bits == 8 ? 0x80 : 0, bytes);
     pthread_mutex_lock(&g_ds.mu);
     int slot = -1;
     for (int i = 0; i < MAX_VOICES; i++) if (!g_ds.voices[i]) { slot = i; break; }
     if (slot >= 0) g_ds.voices[slot] = b;
     pthread_mutex_unlock(&g_ds.mu);
-    if (slot < 0) { tm_gfree(b->data->va); pcm_unref(b->data->pcm); free(b->data); pthread_mutex_destroy(&b->pcm_mu); free(b); TM_WARN("DirectSound: out of voices"); RET(DSERR_OUTOFMEMORY, 4); }
+    if (slot < 0) { tm_gfree(b->data->va); pcm_unref(b->data->pcm); pthread_mutex_destroy(&b->data->pcm_mu); free(b->data); free(b); TM_WARN("DirectSound: out of voices"); RET(DSERR_OUTOFMEMORY, 4); }
     wr32(out, new_iface(&c_buf, b));
     TM_INFO("DirectSound: CreateSoundBuffer flags=%08X bytes=%u tag=%04X rate=%uHz freq=%uHz ch=%u bits=%u block=%u avg=%u duration=%.1fms handle=%08X", flags, bytes, b->format_tag, b->rate, b->frequency, b->channels, b->bits, b->block, b->avg_bytes, (double)(bytes / b->block) * 1000.0 / (double)b->rate, rd32(out));
     RET(DS_OK, 4);
@@ -1043,7 +1039,7 @@ static void b_Unlock(void) {
              * concurrently. Keep their clone+publish transactions ordered so
              * a later publisher cannot replace a newer snapshot with a clone
              * based on stale PCM and silently lose the earlier write. */
-            pthread_mutex_lock(&b->pcm_mu);
+            pthread_mutex_lock(&b->data->pcm_mu);
             uint64_t now = ds_now_ns();
             /* Pin the previous immutable snapshot under the short state lock,
              * then allocate/copy/patch outside it. The AAudio callback only needs
@@ -1088,7 +1084,7 @@ static void b_Unlock(void) {
             pthread_mutex_unlock(&g_ds.mu);
             pcm_unref(next);
             pcm_unref(old);
-            pthread_mutex_unlock(&b->pcm_mu);
+            pthread_mutex_unlock(&b->data->pcm_mu);
         } else {
             TM_WARN("DirectSound: invalid Unlock range h=%08X base=%08X bytes=%u p1=%08X n1=%u p2=%08X n2=%u",
                     ARG(0), base, bytes, p1, n1, p2, n2);
