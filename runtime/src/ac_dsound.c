@@ -75,8 +75,11 @@ typedef struct ds_buffer {
     /* notifications */
     uint32_t n_notify, notify_off[MAX_NOTIFY], notify_ev[MAX_NOTIFY];
     uint32_t last_byte;             /* play cursor (bytes) at the previous mix, for crossings */
-    /* streaming underrun guard (prevents 90 ms ring-buffer stutter/echo on huge stalls without clicks) */
-    uint32_t locks_playing;
+    /* Streaming is detected from repeated writes while playing, not merely from two Locks.
+     * Static looping buffers must never be mistaken for a streaming ring buffer. */
+    uint64_t stream_window_ns;
+    uint32_t stream_writes_window;
+    int streaming;
     double frames_since_unlock;
     float env;                      /* smooth 4 ms fade-out / fade-in gain in [0, 1] */
     int underrun_active;
@@ -100,6 +103,12 @@ static vec3 rdvec(uint32_t va) { vec3 v = { f32(rd32(va)), f32(rd32(va + 4)), f3
 static void wrvec(uint32_t va, vec3 v) { wr32(va, bits32(v.x)); wr32(va + 4, bits32(v.y)); wr32(va + 8, bits32(v.z)); }
 
 /* ------------------------------------------------------------ mixer */
+static uint64_t ds_now_ns(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+
 static void signal_event(uint32_t h) {
     tm_object *o = tm_handle_get(h, TMO_EVENT);
     if (!o) return;
@@ -152,7 +161,7 @@ static void mix(float *out, uint32_t frames) {
         const uint8_t *d = G2H(b->data->va);
         float gl, gr; gains(b, &gl, &gr);
         double step = (double)b->frequency / MIX_RATE;
-        int streaming = b->looping && b->locks_playing >= 2;
+        int streaming = b->looping && b->streaming;
         uint32_t f = 0;
         for (; f < frames; f++) {
             if (b->pos >= count) {
@@ -255,10 +264,9 @@ static AAudioStream *g_aa;
 static _Atomic int g_aa_restart;
 static _Atomic int g_aa_use_none;
 static _Atomic uint64_t g_aa_last_cb;
-static uint64_t now_ns(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec; }
 static aaudio_data_callback_result_t aa_cb(AAudioStream *s, void *u, void *data, int32_t frames) {
     (void)s; (void)u;
-    g_aa_last_cb = now_ns();
+    g_aa_last_cb = ds_now_ns();
     if (g_paused) memset(data, 0, sizeof(float) * 2 * (size_t)frames);
     else mix((float *)data, (uint32_t)frames);
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
@@ -287,13 +295,17 @@ static int open_output_mode(int use_none) {
     if (!ok) return 0;
     int32_t burst = AAudioStream_getFramesPerBurst(st);
     int32_t cap = AAudioStream_getBufferCapacityInFrames(st);
-    int32_t want = burst > 0 ? burst * 8 : 2400;
-    if (want < 2400) want = 2400;                        /* up to 50 ms headroom (clamped to cap) */
+    /* Keep the device queue short: the previous 2400-frame floor added 50 ms
+     * of avoidable latency at 48 kHz. Three hardware bursts provide modest
+     * scheduling headroom without masking real underruns with a long queue. */
+    int32_t want = burst > 0 ? burst * 3 : 960;
+    int32_t min_want = burst > 0 ? burst * 2 : 480;
+    if (want < min_want) want = min_want;
     if (cap > 0 && want > cap) want = cap;
     AAudioStream_setBufferSizeInFrames(st, want);
     if (AAudioStream_requestStart(st) != AAUDIO_OK) { AAudioStream_close(st); return 0; }
     g_aa = st;
-    g_aa_last_cb = now_ns();
+    g_aa_last_cb = ds_now_ns();
     TM_INFO("DirectSound: AAudio output %d Hz stereo float (mode=%s burst=%d buf=%d cap=%d)",
             AAudioStream_getSampleRate(st), use_none ? "NONE" : "LOW_LATENCY", burst,
             AAudioStream_getBufferSizeInFrames(st), cap);
@@ -314,7 +326,7 @@ static void *supervisor_main(void *arg) {
     uint64_t next_try = 0;
     for (;;) {
         usleep(10000);
-        uint64_t now = now_ns();
+        uint64_t now = ds_now_ns();
         if (g_aa_restart && now >= next_try) {
             g_aa_restart = 0;
             if (g_aa) { AAudioStream_requestStop(g_aa); AAudioStream_close(g_aa); g_aa = NULL; }
@@ -342,7 +354,7 @@ static void *supervisor_main(void *arg) {
     return NULL;
 }
 static int start_output(void) {
-    g_aa_last_cb = now_ns();
+    g_aa_last_cb = ds_now_ns();
     int ok = open_output();
     if (!ok) { TM_WARN("DirectSound: no AAudio output yet; mixing without output until one opens"); g_aa_restart = 1; }
     pthread_t t; pthread_create(&t, NULL, supervisor_main, NULL); pthread_detach(t);
@@ -567,9 +579,6 @@ static void b_Lock(void) {
     if (off >= bytes || len > bytes || !len) RET(DSERR_INVALIDPARAM, 8);
     uint32_t first = len < bytes - off ? len : bytes - off, second = len - first;
     g_ds_stat_locks++;
-    pthread_mutex_lock(&g_ds.mu);
-    if (b->playing && b->looping && b->locks_playing < 0xFFFFFFFFu) b->locks_playing++;
-    pthread_mutex_unlock(&g_ds.mu);
     if (ds_log()) { static int n; if (n++ < 40) TM_INFO("DirectSound: Lock %08X off %u len %u flags %X (play %u)", ARG(0), off, len, flags, (uint32_t)b->pos * b->block); }
     wr32(p1, b->data->va + off); wr32(n1, first);
     if (p2) wr32(p2, second ? b->data->va : 0);
@@ -582,7 +591,9 @@ static void b_Play(void) {
     pthread_mutex_lock(&g_ds.mu);
     b->looping = (ARG(3) & DSBPLAY_LOOPING) != 0; b->playing = 1;
     b->last_byte = (uint32_t)b->pos * b->block;
-    b->locks_playing = 0;
+    b->stream_window_ns = 0;
+    b->stream_writes_window = 0;
+    b->streaming = 0;
     b->underrun_active = 0;
     b->frames_since_unlock = 0.0;
     b->env = 1.0f;
@@ -630,7 +641,19 @@ static void b_Unlock(void) {
         if (nz) g_ds_stat_nz++;
     }
     if (b && !b->primary && b->data && b->block && (n1 + n2) > 0) {
+        uint64_t now = ds_now_ns();
         pthread_mutex_lock(&g_ds.mu);
+        if (b->playing && b->looping) {
+            /* Require sustained write activity within a one-second window.
+             * One-time initialization of a looping ambience/music buffer is
+             * not streaming and must not trigger the stale-ring fade guard. */
+            if (!b->stream_window_ns || now - b->stream_window_ns > 1000000000ull) {
+                b->stream_window_ns = now;
+                b->stream_writes_window = 0;
+            }
+            if (b->stream_writes_window < UINT32_MAX) b->stream_writes_window++;
+            if (b->stream_writes_window >= 4) b->streaming = 1;
+        }
         b->frames_since_unlock = 0.0;
         pthread_mutex_unlock(&g_ds.mu);
     }
