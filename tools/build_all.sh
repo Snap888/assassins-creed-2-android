@@ -47,15 +47,38 @@ if missing: sys.exit("not found in the game files: " + ", ".join(missing))
 for name in need.values():
     path = os.path.join("ref", name)
     with open(path, "rb") as f:
-        head = f.read(0x1000)
+        data = f.read()
+    head = data[:0x1000]
     if len(head) < 0x100 or head[:2] != b"MZ":
         sys.exit(f"{name}: not a valid DOS/PE executable (MZ header missing)")
     pe_off = int.from_bytes(head[0x3C:0x40], "little")
-    if pe_off + 6 > len(head) or head[pe_off:pe_off + 4] != b"PE\0\0":
+    if pe_off + 24 > len(head) or head[pe_off:pe_off + 4] != b"PE\0\0":
         sys.exit(f"{name}: invalid PE signature")
     machine = int.from_bytes(head[pe_off + 4:pe_off + 6], "little")
-    if machine != 0x014c:
-        sys.exit(f"{name}: expected 32-bit x86 PE (machine=0x{machine:04x})")
+    opt_size = int.from_bytes(head[pe_off + 20:pe_off + 22], "little")
+    opt_off = pe_off + 24
+    if machine != 0x014c or opt_off + opt_size > len(head) or int.from_bytes(head[opt_off:opt_off + 2], "little") != 0x010b:
+        sys.exit(f"{name}: expected PE32 x86 (machine=0x{machine:04x})")
+    if name == "AssassinsCreedIIGame.exe":
+        low = data.lower()
+        if b"ubisoft game update" in low and (b"invalidproduct" in low or b"description>gu</description>" in low):
+            sys.exit(f"{name}: this is Ubisoft Game Update, not the game executable")
+        nsec = int.from_bytes(head[pe_off + 6:pe_off + 8], "little")
+        entry = int.from_bytes(head[opt_off + 16:opt_off + 20], "little")
+        sec_off = opt_off + opt_size
+        has_text = False
+        entry_exec = False
+        for i in range(nsec):
+            off = sec_off + i * 40
+            if off + 40 > len(head):
+                sys.exit(f"{name}: truncated PE section table")
+            sec_name = head[off:off + 8].split(b"\\0", 1)[0]
+            vsize, vaddr, rsize = (int.from_bytes(head[off + x:off + x + 4], "little") for x in (8, 12, 16))
+            flags = int.from_bytes(head[off + 36:off + 40], "little")
+            has_text |= sec_name == b".text"
+            entry_exec |= bool(flags & 0x20000000) and vaddr <= entry < vaddr + max(vsize, rsize)
+        if not has_text or not entry_exec:
+            sys.exit(f"{name}: no .text section or entry point is not executable")
     print(f"  {name}: PE32 x86 ok (SHA-256 check disabled)")
 PYEOF
 $PY tools/unpack_steamstub.py ref/AssassinsCreedIIGame.exe work/AssassinsCreedIIGame.unpacked.exe
