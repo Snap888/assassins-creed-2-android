@@ -942,23 +942,38 @@ static void b_Lock(void) {
 }
 static void b_Play(void) {
     ds_buffer *b = buf_of(ARG(0));
-    TM_INFO("DirectSound: Play %08X flags=%X bytes=%u duration=%.1fms rate=%uHz freq=%uHz block=%u", ARG(0), ARG(3), b->data ? b->data->bytes : 0, (b->data && b->block && b->rate) ? (double)(b->data->bytes / b->block) * 1000.0 / (double)b->rate : 0.0, b->rate, b->frequency, b->block);
+    int requested_looping = (ARG(3) & DSBPLAY_LOOPING) != 0;
     pthread_mutex_lock(&g_ds.mu);
-    b->looping = (ARG(3) & DSBPLAY_LOOPING) != 0; b->playing = 1;
-    b->last_byte = (uint32_t)b->pos * b->block;
-    b->stream_window_ns = 0;
-    b->stream_writes_window = 0;
-    b->streaming = 0;
-    b->underrun_active = 0;
-    b->last_unlock_ns = 0;
-    b->max_unlock_gap_ns = 0;
-    b->unlock_count_window = 0;
-    b->diag_max_unlock_gap_ns = 0;
-    b->diag_unlocks_window = 0;
-    b->diag_underruns_window = 0;
-    b->frames_since_unlock = 0.0;
-    b->env = 1.0f;
+    int was_playing = b->playing;
+    int looping_changed = b->looping != requested_looping;
+    b->looping = requested_looping;
+    b->playing = 1;
+    /* DirectSound Play is commonly called repeatedly by Bink while a movie is
+     * running. Repeated Play on an already-playing buffer must not restart the
+     * streaming watchdog, clear producer timing, or reset the fade envelope. */
+    if (!was_playing || looping_changed) {
+        b->last_byte = (uint32_t)b->pos * b->block;
+        b->stream_window_ns = 0;
+        b->stream_writes_window = 0;
+        b->streaming = 0;
+        b->underrun_active = 0;
+        b->last_unlock_ns = 0;
+        b->max_unlock_gap_ns = 0;
+        b->unlock_count_window = 0;
+        b->diag_max_unlock_gap_ns = 0;
+        b->diag_unlocks_window = 0;
+        b->diag_underruns_window = 0;
+        b->frames_since_unlock = 0.0;
+        b->env = 1.0f;
+    }
+    uint32_t bytes = b->data ? b->data->bytes : 0;
+    uint32_t rate = b->rate, frequency = b->frequency, block = b->block;
+    double duration = (b->data && block && rate)
+            ? (double)(bytes / block) * 1000.0 / (double)rate : 0.0;
     pthread_mutex_unlock(&g_ds.mu);
+    TM_INFO("DirectSound: Play %08X flags=%X bytes=%u duration=%.1fms rate=%uHz freq=%uHz block=%u state=%s",
+            ARG(0), ARG(3), bytes, duration, rate, frequency, block,
+            was_playing && !looping_changed ? "already-playing" : "started");
     RET(DS_OK, 4);
 }
 static void b_SetCurrentPosition(void) {
