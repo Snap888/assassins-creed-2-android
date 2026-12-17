@@ -51,10 +51,10 @@ device verification status.
 
 ## What you need
 
-- Your PC copy of **Assassin's Creed II (Steam)** matching these exact SHA-256 hashes
-  (`port/ref-hashes.sha256`):
-  - `AssassinsCreedIIGame.exe`: `a4ba454b0e2a9190a42db631574b694cc0dbdcec750106c1b0364b70a6e4d17e`
-  - `binkw32.dll`: `ad55ec64a893f233ac648ac974562f53736003b17bfd14527e66b3ffc8c2cdcb`
+- Your legally owned PC copy of **Assassin's Creed II**. In the `mod` branch, the Android
+  importer no longer checks the EXE SHA-256 or pins the import to one reference executable.
+  The runtime expects a 32-bit x86 PE image; SteamStub 3.1 is unpacked in memory when present.
+  Different game revisions may still have incompatible code, assets, or runtime behavior.
 - To build yourself: a machine with **Docker** (Linux, macOS, or Windows with WSL2); `--lazy` needs
   **~4 GB RAM / ~8 GB disk**, Expert AOT needs **≥ 32 GB RAM / ~40 GB disk**.
 - To play: an Android device with 64-bit ARM, **Vulkan 1.1+**, Android 10+, and **~7 GB free
