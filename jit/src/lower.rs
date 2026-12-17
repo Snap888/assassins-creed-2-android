@@ -1258,12 +1258,15 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     }
 
     fn emit_backedge_yield(&mut self) {
-        // Inline fast counter check; calls C yield every 4,096 backward branches
-        // so spinning guest threads cannot starve background I/O or audio threads (#13, #14).
+        // Check the cooperative scheduler every 1,024 backward branches. AC2's
+        // audio producer runs as a guest thread behind the global machine lock;
+        // the old 4,096-branch interval allowed long render/streaming loops to
+        // delay DirectSound Unlocks and starve short (85 ms) ring buffers.
+        // tm_machine_yield() remains a no-op when no guest waiter is queued.
         let cnt = self.b.ins().load(types::I32, mf_trusted(), self.cpu, 72); // c_backedges
         let ncnt = self.b.ins().iadd_imm(cnt, 1);
         self.b.ins().store(mf_trusted(), ncnt, self.cpu, 72);
-        let masked = self.b.ins().band_imm(ncnt, 0xFFF);
+        let masked = self.b.ins().band_imm(ncnt, 0x3FF);
         let do_yield = self.b.create_block();
         let cont = self.b.create_block();
         self.b.ins().brif(masked, cont, &[], do_yield, &[]);
