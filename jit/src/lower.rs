@@ -1258,15 +1258,16 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     }
 
     fn emit_backedge_yield(&mut self) {
-        // Check the cooperative scheduler every 1,024 backward branches. AC2's
-        // audio producer runs as a guest thread behind the global machine lock;
-        // the old 4,096-branch interval allowed long render/streaming loops to
-        // delay DirectSound Unlocks and starve short (85 ms) ring buffers.
-        // tm_machine_yield() remains a no-op when no guest waiter is queued.
+        // Poll the cooperative scheduler every 128 backward branches. Bink's
+        // video/audio worker threads share the guest machine lock with the
+        // render thread; 1,024 branches still allowed long decode/render loops
+        // to delay DirectSound writes by hundreds of milliseconds. The hook
+        // is an atomic no-op when nobody is waiting, and only hands over when
+        // the high-priority audio worker is actually queued.
         let cnt = self.b.ins().load(types::I32, mf_trusted(), self.cpu, 72); // c_backedges
         let ncnt = self.b.ins().iadd_imm(cnt, 1);
         self.b.ins().store(mf_trusted(), ncnt, self.cpu, 72);
-        let masked = self.b.ins().band_imm(ncnt, 0x3FF);
+        let masked = self.b.ins().band_imm(ncnt, 0x7F);
         let do_yield = self.b.create_block();
         let cont = self.b.create_block();
         self.b.ins().brif(masked, cont, &[], do_yield, &[]);
