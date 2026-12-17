@@ -474,14 +474,32 @@ static void *supervisor_main(void *arg) {
                 int32_t xruns = AAudioStream_getXRunCount(g_aa);
                 int32_t queued = AAudioStream_getBufferSizeInFrames(g_aa);
                 int32_t rate = AAudioStream_getSampleRate(g_aa);
+                int64_t ts_frame = 0, ts_ns = 0;
+                aaudio_result_t ts_result = AAudioStream_getTimestamp(g_aa, CLOCK_MONOTONIC, &ts_frame, &ts_ns);
+                int64_t frames_written = AAudioStream_getFramesWritten(g_aa);
+                int64_t pending_frames = (ts_result == AAUDIO_OK && frames_written >= ts_frame)
+                        ? frames_written - ts_frame : -1;
+                double pending_ms = (pending_frames >= 0 && rate > 0)
+                        ? (double)pending_frames * 1000.0 / (double)rate : -1.0;
+                double timestamp_age_ms = (ts_result == AAUDIO_OK && now >= (uint64_t)ts_ns)
+                        ? (double)(now - (uint64_t)ts_ns) / 1e6 : -1.0;
+                int32_t burst = AAudioStream_getFramesPerBurst(g_aa);
+                int32_t callback_frames = AAudioStream_getFramesPerDataCallback(g_aa);
+                int32_t capacity = AAudioStream_getBufferCapacityInFrames(g_aa);
+                int32_t perf = AAudioStream_getPerformanceMode(g_aa);
+                int32_t sharing = AAudioStream_getSharingMode(g_aa);
                 uint64_t max_gap = atomic_exchange_explicit(&g_aa_max_gap_ns, 0, memory_order_relaxed);
                 uint64_t max_work = atomic_exchange_explicit(&g_aa_max_work_ns, 0, memory_order_relaxed);
                 uint32_t callbacks = atomic_exchange_explicit(&g_aa_cb_count, 0, memory_order_relaxed);
                 uint32_t contention = atomic_exchange_explicit(&g_aa_mix_contention, 0, memory_order_relaxed);
                 uint32_t fallback_mixes = atomic_exchange_explicit(&g_aa_fallback_mixes, 0, memory_order_relaxed);
-                TM_INFO("DirectSound: AAudio health xruns=%d queued=%d frames (%.1f ms) callbacks=%u max_gap=%.2f ms max_mix=%.2f ms mix_contention=%u fallback_mixes=%u",
-                        xruns, queued, rate > 0 ? queued * 1000.0 / rate : 0.0, callbacks,
-                        max_gap / 1e6, max_work / 1e6, contention, fallback_mixes);
+                TM_INFO("DirectSound: AAudio health xruns=%d queued=%d frames (%.1f ms) capacity=%d burst=%d callback=%d rate=%d perf=%s sharing=%s timestamp=%s pending=%.2f ms ts_age=%.2f ms callbacks=%u max_gap=%.2f ms max_mix=%.2f ms mix_contention=%u fallback_mixes=%u",
+                        xruns, queued, rate > 0 ? queued * 1000.0 / rate : 0.0, capacity, burst, callback_frames, rate,
+                        perf == AAUDIO_PERFORMANCE_MODE_LOW_LATENCY ? "LOW_LATENCY" :
+                            perf == AAUDIO_PERFORMANCE_MODE_POWER_SAVING ? "POWER_SAVING" : "NONE",
+                        sharing == AAUDIO_SHARING_MODE_EXCLUSIVE ? "EXCLUSIVE" : "SHARED",
+                        ts_result == AAUDIO_OK ? "OK" : AAudio_convertResultToText(ts_result),
+                        pending_ms, timestamp_age_ms, callbacks, max_gap / 1e6, max_work / 1e6, contention, fallback_mixes);
                 next_health_report = now + 10000000000ull;
             }
         }
