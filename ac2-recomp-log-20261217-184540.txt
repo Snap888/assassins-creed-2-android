@@ -1,0 +1,800 @@
+=== AC2 Recomp Diagnostics ===
+App: v0.1.20 (code 21, Lazy JIT)
+Device: asus ASUS_AI2205_C (Android 15 / API 35)
+Settings: driver=custom [custom='Turnip v27.0.0-R3 Vulkan 1.4.368' path='/data/user/0/ch.plum.ac2recomp/files/drivers/custom/libvulkan_freedreno.so'] res=540 gfx=low fps=30
+Startup: [0] Vulkan driver: Custom ('Turnip v27.0.0-R3 Vulkan 1.4.368', vk='Turnip Adreno (TM) 740', path='/data/user/0/ch.plum.ac2recomp/files/drivers/custom/libvulkan_freedreno.so')
+Startup: [0] render resolution: 1224x540 (surface 2448x1080, AC_RESOLUTION=540, AC_GRAPHICS=low)
+Startup: [0] device RAM: 11193 MB (DXVK maxAvailableMemory=2048 MB, lowRamMode=off)
+=== Full ac2recomp.log ===
+[0] Vulkan driver: Custom ('Turnip v27.0.0-R3 Vulkan 1.4.368', vk='Turnip Adreno (TM) 740', path='/data/user/0/ch.plum.ac2recomp/files/drivers/custom/libvulkan_freedreno.so')
+[0] render resolution: 1224x540 (surface 2448x1080, AC_RESOLUTION=540, AC_GRAPHICS=low)
+[0] device RAM: 11193 MB (DXVK maxAvailableMemory=2048 MB, lowRamMode=off)
+[0] guest space reserved at host 0x6fefe00000 (host page 4096, thp on)
+[0] section .text    00401000 vsize 018A1FEA raw 018A2000
+[0] section .rdata   01CA3000 vsize 003C51A8 raw 003C6000
+[0] section .data    02069000 vsize 001FC2D8 raw 001A4000
+[0] section .tls     02266000 vsize 00000089 raw 00001000
+[0] section .data1   02267000 vsize 000005F0 raw 00001000
+[0] section .rsrc    02268000 vsize 001A39F8 raw 001A4000
+[0] section .reloc   0240C000 vsize 001613D0 raw 00162000
+[0] static TLS template 02266000-02266088 zero 0 callbacks 01CA4240
+[0] image /storage/emulated/0/Android/data/ch.plum.ac2recomp/files/AssassinsCreed2/AssassinsCreedIIGame.exe base 00400000 size 0216E000 entry 00C1580B
+[0] missing import: binkw32.dll!_BinkCopyToBufferRect@44
+[0] missing import: binkw32.dll!_BinkGoto@12
+[0] bound 301 imports (2 without implementation; they stop when called)
+[4100] STATUS Image mapped (Lazy JIT, 33843 cached functions)
+[4100] ac_game_register: AC2 runtime ready
+[4100] lifted module binkw32.dll at 18000000 (0 relocations, 120 imports bound, 0 missing, 66 exports, 0 not lifted)
+[4100] GetProcAddress(kernel32.dll, IsProcessorFeaturePresent) -> FFE00570
+[4100] STATUS Running original entry point 00C1580B
+[4100] GetProcAddress(kernel32.dll, FlsAlloc) -> FFE00440
+[4100] GetProcAddress(kernel32.dll, FlsGetValue) -> FFE00460
+[4100] GetProcAddress(kernel32.dll, FlsSetValue) -> FFE00470
+[4100] GetProcAddress(kernel32.dll, FlsFree) -> FFE00450
+[4100] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4100] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4100] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4100] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4100] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4100] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4100] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] GetProcAddress(kernel32.dll, InitializeCriticalSectionAndSpinCount) -> FFE00740
+[4100] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] GetProcAddress(kernel32.dll, IsProcessorFeaturePresent) -> FFE00570
+[4100] SHGetSpecialFolderPathA(23) = C:\ProgramData
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] SHGetSpecialFolderPathA(23) = C:\ProgramData
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] SHGetSpecialFolderPathA(23) = C:\ProgramData
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] SHGetSpecialFolderPathA(23) = C:\ProgramData
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] SetCurrentDirectory(C:\AssassinsCreed)
+[4100] RegOpenKeyExA(80000002, SOFTWARE\Ubisoft\Assassin's Creed II) -> found
+[4100] RegQueryValueExA(Language) -> English
+[4100] SetWindowsHookExA(id 13, proc 00414350, hmod 00400000, tid 0)
+[4100] RegOpenKeyExA(80000002, SOFTWARE\Ubisoft\Launcher) -> found
+[4100] RegQueryValueExA(InstallDir) -> C:\UbisoftLauncher
+[4100] LoadLibrary(cr\ubiorbitapi_r2.dll) -> 7F1B0000
+[4100] GetProcAddress(ubiorbitapi_r2.dll, MgOrbitdllGetSession) -> FFE02400
+[4100] GetProcAddress(ubiorbitapi_r2.dll, MgOrbitdllGetFakeSession) -> FFE02410
+[4100] GetProcAddress(ubiorbitapi_r2.dll, MgOrbitdllUpdate) -> FFE02420
+[4100] GetProcAddress(ubiorbitapi_r2.dll, MgOrbitdllGetRequestUniqueId) -> FFE02430
+[4100] GetProcAddress(ubiorbitapi_r2.dll, MgOrbitdllStartLauncher) -> FFE02440
+[4100] GetProcAddress(ubiorbitapi_r2.dll, MgOrbitdllGetLoginDetails) -> FFE02450
+[4100] GetProcAddress(ubiorbitapi_r2.dll, MgOrbitdllGetOrbitServer) -> FFE02460
+[4100] GetProcAddress(ubiorbitapi_r2.dll, MgOrbitdllGetSavegameReader) -> FFE02480
+[4100] GetProcAddress(ubiorbitapi_r2.dll, MgOrbitdllGetSavegameWriter) -> FFE02490
+[4100] GetProcAddress(ubiorbitapi_r2.dll, MgOrbitdllGetSavegameList) -> FFE02470
+[4100] GetProcAddress(ubiorbitapi_r2.dll, MgOrbitdllRemoveSavegame) -> FFE024A0
+[4100] GetProcAddress(ubiorbitapi_r2.dll, MgOrbitdllGetNetworkTraffic) -> FFE024B0
+[4100] GetProcAddress(ubiorbitapi_r2.dll, MgOrbitdllGetLocText) -> FFE024C0
+[4100] GetProcAddress(ubiorbitapi_r2.dll, MgOrbitdllSaveGameReaderRead) -> FFE024D0
+[4100] GetProcAddress(ubiorbitapi_r2.dll, MgOrbitdllSaveGameReaderClose) -> FFE024E0
+[4100] GetProcAddress(ubiorbitapi_r2.dll, MgOrbitdllSaveGameWriterSetName) -> FFE024F0
+[4100] GetProcAddress(ubiorbitapi_r2.dll, MgOrbitdllSaveGameWriterWrite) -> FFE02500
+[4100] GetProcAddress(ubiorbitapi_r2.dll, MgOrbitdllSaveGameWriterClose) -> FFE02510
+[4100] GetProcAddress(ubiorbitapi_r2.dll, MgOrbitdllSaveGameInfoGetName) -> FFE02520
+[4100] GetProcAddress(ubiorbitapi_r2.dll, MgOrbitdllSaveGameInfoGetProductId) -> FFE02530
+[4100] GetProcAddress(ubiorbitapi_r2.dll, MgOrbitdllSaveGameInfoGetSavegameId) -> FFE02540
+[4100] GetProcAddress(ubiorbitapi_r2.dll, MgOrbitdllSaveGameInfoGetSize) -> FFE02550
+[4100] orbit: GetSession -> 6F000001
+[4100] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] CreateThread(start 01A31657, param 041B5290, flags 4) -> handle 00000130 tid 4104
+[4100] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] CreateThread(start 01A31657, param 041B54C0, flags 4) -> handle 00000134 tid 4108
+[4100] orbit: StartLauncher(prod=4) -> 0 (continue)
+[4100] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] CreateThread(start 00C176EF, param 041B56F0, flags 4) -> handle 00000244 tid 4112
+[4100] thread 4112 named 'Gear::AsynchDevice'
+[4104] guest thread 4104 starts at 01A31657(041B5290)
+[4104] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4104] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4104] thread 4104 named 'AutoDumperKillThread'
+[4108] guest thread 4108 starts at 01A31657(041B54C0)
+[4108] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4108] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4108] guest thread 4108 exited with 0
+[4112] guest thread 4112 starts at 00C176EF(041B56F0)
+[4112] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4112] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4112] thread 4112 named 'Gear::AsynchDevice'
+[4100] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] CreateThread(start 00C176EF, param 041B54C0, flags 4) -> handle 00000260 tid 4116
+[4100] thread 4116 named 'Loading'
+[4116] guest thread 4116 starts at 00C176EF(041B54C0)
+[4116] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4116] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4116] thread 4116 named 'Loading'
+[4116] thread 4116 named 'Loading'
+[4100] orbit: GetOrbitServer(req=1) -> pipe 6F040001 (offline ServerBox)
+[4100] orbit: GetLoginDetails(req=2, listener=041B3CD0)
+[4100] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] CreateThread(start 01A31657, param 041B6420, flags 4) -> handle 00000270 tid 4120
+[4120] guest thread 4120 starts at 01A31657(041B6420)
+[4120] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4120] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4120] thread 4120 named 'NamedPipeConnection'
+[4100] GetPrivateProfileString([Graphics] MonitorDesc, C:\Users\Player\AppData\Roaming\Ubisoft\Assassin's Creed 2\Assassin2.ini) = 'Vulkan Display Adapter'
+[4100] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] CreateThread(start 00C176EF, param 041B6650, flags 4) -> handle 00000280 tid 4124
+[4100] thread 4124 named 'SaveGameManagerBackgroundThread'
+[4124] guest thread 4124 starts at 00C176EF(041B6650)
+[4124] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4124] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4124] thread 4124 named 'SaveGameManagerBackgroundThread'
+[4124] thread 4124 named 'SaveGameManagerBackgroundThread'
+[4100] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] CreateThread(start 00C176EF, param 041B6E10, flags 4) -> handle 000002B4 tid 4128
+[4100] thread 4128 named 'TaskThread1'
+[4128] guest thread 4128 starts at 00C176EF(041B6E10)
+[4128] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4128] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4128] thread 4128 named 'TaskThread1'
+[4128] thread 4128 named 'TaskThread1'
+[4100] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] CreateThread(start 00C176EF, param 041B7040, flags 4) -> handle 000002C4 tid 4132
+[4100] thread 4132 named 'TaskThread2'
+[4132] guest thread 4132 starts at 00C176EF(041B7040)
+[4132] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4132] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4132] thread 4132 named 'TaskThread2'
+[4132] thread 4132 named 'TaskThread2'
+[4100] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] CreateThread(start 00C176EF, param 041B7270, flags 4) -> handle 000002D4 tid 4136
+[4100] thread 4136 named 'TaskThread3'
+[4136] guest thread 4136 starts at 00C176EF(041B7270)
+[4136] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4136] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4136] thread 4136 named 'TaskThread3'
+[4136] thread 4136 named 'TaskThread3'
+[4100] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] CreateThread(start 00C176EF, param 041B74A0, flags 4) -> handle 000002E4 tid 4140
+[4100] thread 4140 named 'TaskThread4'
+[4140] guest thread 4140 starts at 00C176EF(041B74A0)
+[4140] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4140] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4140] thread 4140 named 'TaskThread4'
+[4140] thread 4140 named 'TaskThread4'
+[4100] CreateThread(start 00CD4100, param 05380C88, flags 0) -> handle 000002F8 tid 4144
+[4144] guest thread 4144 starts at 00CD4100(05380C88)
+[4100] CreateThread(start 00C551A0, param 055E5A9C, flags 0) -> handle 00000300 tid 4148
+[4100] DirectSound: AAudio output 48000 Hz stereo float (mix_rate=48000 requested=LOW_LATENCY/EXCLUSIVE actual=LOW_LATENCY/EXCLUSIVE burst=96 buf=384 cap=3072 callback=0)
+[4100] DirectSoundCreate8/CoCreateInstance -> 025828F0
+[4100] DirectSound: primary format 48000 Hz, 2 ch, 16 bit
+[4100] DirectSound: Play 02582980 flags=1 bytes=0 duration=0.0ms rate=44100Hz freq=44100Hz block=4
+[4100] DirectSound: CreateSoundBuffer flags=00018080 bytes=16384 rate=48000Hz freq=48000Hz ch=2 bits=16 block=4 duration=85.3ms handle=025869B0
+[4100] DirectSound: CreateSoundBuffer flags=00018080 bytes=16384 rate=48000Hz freq=48000Hz ch=2 bits=16 block=4 duration=85.3ms handle=025869B0
+[4100] CreateThread(start 00C64080, param 055E7CD0, flags 0) -> handle 0000030C tid 4152
+[4148] guest thread 4148 starts at 00C551A0(055E5A9C)
+[4100] CreateFile(sounddata/pc/sounds_sfx.pck, acc 80000000, disp 3) -> 00000318
+[4152] guest thread 4152 starts at 00C64080(055E7CD0)
+[4152] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4152] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4152] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4152] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4152] DirectSound: Play 025869B0 flags=1 bytes=16384 duration=85.3ms rate=48000Hz freq=48000Hz block=4
+[4100] CreateFile(sounddata/pc/sounds_sfx.pck, acc 80000000, disp 3, overlapped) -> 0000031C
+[0] DirectSound: AAudio health xruns=0 queued=384 frames (8.0 ms) capacity=3072 burst=96 callback=0 rate=48000 perf=LOW_LATENCY sharing=EXCLUSIVE timestamp=AAUDIO_ERROR_INVALID_STATE pending=-1.00 ms ts_age=-1.00 ms callbacks=5 max_gap=6.33 ms max_mix=0.05 ms mix_contention=0 fallback_mixes=0
+[4100] DirectInput8Create -> 02586BD0
+[4100] DirectInput8 CreateDevice kind 2 -> 02586C80
+[4100] DirectInput8 CreateDevice kind 1 -> 02586CA0
+[4100] DirectInput8 SetDataFormat kind 2: flags 2, data 20 bytes, 11 objects
+[4100]   object 0: guid A36D02E0 ofs 0 type 00FFFF03 flags 0
+[4100]   object 1: guid A36D02E1 ofs 4 type 00FFFF03 flags 0
+[4100]   object 2: guid A36D02E2 ofs 8 type 80FFFF03 flags 0
+[4100]   object 3: guid 00000000 ofs 12 type 00FFFF0C flags 0
+[4100]   object 4: guid 00000000 ofs 13 type 00FFFF0C flags 0
+[4100]   object 5: guid 00000000 ofs 14 type 80FFFF0C flags 0
+[4100]   object 6: guid 00000000 ofs 15 type 80FFFF0C flags 0
+[4100]   object 7: guid 00000000 ofs 16 type 80FFFF0C flags 0
+[4100]   object 8: guid 00000000 ofs 17 type 80FFFF0C flags 0
+[4100]   object 9: guid 00000000 ofs 18 type 80FFFF0C flags 0
+[4100]   object 10: guid 00000000 ofs 19 type 80FFFF0C flags 0
+[4100] DirectInput8 SetDataFormat kind 1: flags 2, data 256 bytes, 256 objects
+[4100] DirectInput8 EnumDevices(type 4, flags 1): gamepad reported
+[4100] DirectInput8 CreateDevice kind 3 -> 02587150
+[4100] XInputGetState(0) call 1 from 009C71B0
+[4100] XInputGetCapabilities(0, 1) from 009C71B0
+[4116] CreateFile(DataPC.forge, acc 80000000, disp 3) -> 00000334
+[4116] CreateFile(C:\AssassinsCreed\DataPC.forge, acc 80000000, disp 3, overlapped) -> 00000338
+[4128] RegisterClassExW(ScimitarEngineWindowClass, wndproc 00414530) -> C000
+[4128] CreateWindowExW('Assassin's Creed 2', class ScimitarEngineWindowClass, style 00CF0000, 0,0 1224x540) -> 00010010
+[4128] [D3D9] DXVK native Direct3DCreate9 sdk=32
+[4128] Direct3DCreate9(32) -> 025872A0
+[4128] [D3D9] D3D9 COM kind=1 method=5
+[4128] [D3D9] D3D9 COM kind=1 method=8
+[4128] [D3D9] D3D9 COM kind=1 method=6
+[4128] [D3D9] D3D9 COM kind=1 method=7
+[4128] [D3D9] D3D9 COM kind=1 method=7
+[4128] [D3D9] D3D9 COM kind=1 method=7
+[4128] [D3D9] D3D9 COM kind=1 method=11
+[4128] [D3D9] D3D9 COM kind=1 method=11
+[4128] [D3D9] D3D9 COM kind=1 method=11
+[4128] [D3D9] D3D9 COM kind=1 method=16
+[4128] [D3D9] D3D9 game back buffers 1 -> host 2
+[4128] [D3D9] primary buffer requested 1224x540, submitting 1224x540
+[4128] [D3D9] D3D9 backbuffer 1224x540 CreateDevice result=00000000
+[4128] [D3D9] D3D9 COM kind=2 method=60
+[4128] [D3D9] D3D9 COM kind=2 method=61
+[4128] [D3D9] D3D9 COM kind=2 method=26
+[4128] [D3D9] D3D9 COM kind=2 method=27
+[4128] [D3D9] D3D9 COM kind=2 method=38
+[4128] [D3D9] D3D9 COM kind=2 method=40
+[4128] [D3D9] D3D9 COM kind=5 method=12
+[4128] [D3D9] D3D9 COM kind=5 method=3
+[4128] [D3D9] D3D9 COM kind=2 method=35
+[4128] [D3D9] D3D9 COM kind=5 method=12
+[4128] [D3D9] D3D9 COM kind=5 method=1
+[4128] [D3D9] D3D9 COM kind=5 method=1
+[4128] [D3D9] D3D9 COM kind=5 method=12
+[4128] [D3D9] D3D9 COM kind=5 method=3
+[4128] [D3D9] D3D9 COM kind=2 method=35
+[4128] [D3D9] D3D9 COM kind=2 method=47
+[4128] [D3D9] D3D9 COM kind=1 method=10
+[4128] [D3D9] D3D9 COM kind=1 method=10
+[4128] [D3D9] D3D9 COM kind=1 method=10
+[4128] [D3D9] D3D9 COM kind=1 method=14
+[4128] [D3D9] D3D9 COM kind=1 method=13
+[4128] [D3D9] D3D9 COM kind=1 method=5
+[4128] [D3D9] D3D9 COM kind=2 method=86
+[4128] [D3D9] D3D9 game vertex type SHORT4N (usage 0)
+[4128] [D3D9] D3D9 game vertex type UBYTE4 (usage 3)
+[4128] [D3D9] D3D9 game vertex type SHORT2N (usage 5)
+[4128] [D3D9] D3D9 game vertex type UBYTE4N (usage 1)
+[4128] [D3D9] D3D9 COM kind=10 method=4
+[4128] [D3D9] D3D9 COM kind=2 method=86
+[4128] [D3D9] D3D9 COM kind=10 method=4
+[4128] [D3D9] D3D9 COM kind=10 method=4
+[4128] [D3D9] D3D9 COM kind=2 method=86
+[4128] [D3D9] D3D9 game vertex type FLOAT3 (usage 0)
+[4128] [D3D9] D3D9 game vertex type D3DCOLOR (usage 10)
+[4128] [D3D9] D3D9 game vertex type SHORT4 (usage 0)
+[4128] [D3D9] D3D9 game vertex type FLOAT2 (usage 5)
+[4128] [D3D9] D3D9 COM kind=2 method=26
+[4128] [D3D9] D3D9 COM kind=2 method=23
+[4128] [D3D9] D3D9 COM kind=3 method=1
+[4128] [D3D9] D3D9 COM kind=3 method=19
+[4128] [D3D9] D3D9 COM kind=3 method=20
+[4128] [D3D9] D3D9 COM kind=3 method=2
+[4128] [D3D9] D3D9 COM kind=2 method=106
+[4128] [D3D9] D3D9 COM kind=2 method=106
+[4128] [D3D9] D3D9 COM kind=2 method=106
+[4128] [D3D9] D3D9 COM kind=2 method=91
+[4128] [D3D9] D3D9 COM kind=2 method=91
+[4128] [D3D9] D3D9 COM kind=2 method=91
+[4128] [D3D9] D3D9 COM kind=2 method=26
+[4128] LoadLibrary(atiadlxx.dll) -> 00000000
+[4128] LoadLibrary(atiadlxy.dll) -> 00000000
+[4128] [D3D9] D3D9 game vertex type FLOAT4 (usage 5)
+[4128] [D3D9] D3D9 game vertex type FLOAT1 (usage 5)
+[4148] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4148] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4148] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4148] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4116] CreateFile(DataPC_extra.forge, acc 80000000, disp 3) -> 0000036C
+[4100] CreateFile(OnlineConfigHost.txt -> /storage/emulated/0/Android/data/ch.plum.ac2recomp/files/AssassinsCreed2/OnlineConfigHost.txt, acc 80000000, disp 3) failed: No such file or directory
+[4100] orbit: GetSavegameList(req=3, prod=4) -> 1 saves
+[4100] orbit: GetSavegameList(req=4, prod=4) -> 1 saves
+[4100] orbit: GetSavegameReader(prod=4, id=1) -> 6F010000 (36414 bytes)
+[4100] orbit: ReaderRead(6F010000, off=0, len=36414) -> 36414
+[4100] orbit: GetSavegameList(req=7, prod=4) -> 1 saves
+[4100] orbit: GetSavegameList(req=8, prod=4) -> 1 saves
+[4116] CreateFile(C:\AssassinsCreed\DataPC_extra.forge, acc 80000000, disp 3, overlapped) -> 00000394
+[4100] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4100] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4100] CreateThread(start 00C176EF, param 041BA330, flags 4) -> handle 00000398 tid 4156
+[4100] thread 4156 named 'Loading Support'
+[4156] guest thread 4156 starts at 00C176EF(041BA330)
+[4156] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4156] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4156] thread 4156 named 'Loading Support'
+[4156] thread 4156 named 'Loading Support'
+[4100] XInputGetState(0) call 2 from 00428930
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] GetPrivateProfileString([Input] SelectedInput, C:\Users\Player\AppData\Roaming\Ubisoft\Assassin's Creed 2\Assassin2.ini) = 'Controller (XBOX 360 For Windows)'
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] SHGetSpecialFolderPathA(1A) = C:\Users\Player\AppData\Roaming
+[4100] [D3D9] D3D9 COM kind=1 method=4
+[4100] [D3D9] D3D9 COM kind=1 method=15
+[4100] [D3D9] D3D9 COM kind=1 method=4
+[4100] [D3D9] D3D9 COM kind=2 method=3
+[4128] [D3D9] D3D9 COM kind=6 method=11
+[4128] [D3D9] D3D9 COM kind=6 method=12
+[4128] [D3D9] D3D9 COM kind=2 method=27
+[4128] [D3D9] D3D9 COM kind=7 method=11
+[4128] [D3D9] D3D9 COM kind=7 method=12
+[4128] [D3D9] D3D9 COM kind=2 method=25
+[4128] [D3D9] CreateCubeTexture #1 edge=8 levels=1 usage=00000000 format=21 nativeFormat=21 pool=1 status=00000000 output=eb8e08fc
+[4128] [D3D9] D3D9 COM kind=4 method=1
+[4128] [D3D9] D3D9 COM kind=4 method=2
+[4128] [D3D9] D3D9 COM kind=2 method=25
+[4128] [D3D9] CreateCubeTexture #2 edge=8 levels=1 usage=00000000 format=21 nativeFormat=21 pool=1 status=00000000 output=eb8e08fc
+[4128] [D3D9] D3D9 COM kind=4 method=1
+[4128] [D3D9] D3D9 COM kind=4 method=2
+[4128] [D3D9] D3D9 COM kind=4 method=10
+[4128] [D3D9] D3D9 COM kind=4 method=19
+[4128] [D3D9] D3D9 COM kind=4 method=19
+[4128] [D3D9] D3D9 COM kind=4 method=19
+[4136] XInputGetState(0) call 3 from 009C71B0
+[4128] [D3D9] D3D9 COM kind=4 method=10
+[4128] [D3D9] D3D9 COM kind=4 method=10
+[4128] [D3D9] D3D9 COM kind=4 method=20
+[4128] [D3D9] D3D9 COM kind=4 method=20
+[4128] [D3D9] D3D9 COM kind=4 method=20
+[4128] [D3D9] D3D9 COM kind=2 method=25
+[4128] [D3D9] CreateCubeTexture #3 edge=8 levels=1 usage=00000000 format=21 nativeFormat=21 pool=1 status=00000000 output=eb8e0938
+[4128] [D3D9] D3D9 COM kind=4 method=1
+[4128] [D3D9] D3D9 COM kind=4 method=2
+[4128] [D3D9] CreateCubeTexture #4 edge=8 levels=1 usage=00000000 format=21 nativeFormat=21 pool=1 status=00000000 output=eb8e0938
+[4128] [D3D9] D3D9 COM kind=2 method=118
+[4128] [D3D9] D3D9 COM kind=2 method=118
+[4128] [D3D9] D3D9 COM kind=2 method=118
+[4128] [D3D9] D3D9 COM kind=1 method=4
+[4128] [D3D9] D3D9 COM kind=1 method=15
+[4128] [D3D9] D3D9 COM kind=2 method=3
+[4128] [D3D9] D3D9 COM kind=5 method=2
+[4128] [D3D9] D3D9 COM kind=5 method=2
+[4128] [D3D9] D3D9 COM kind=5 method=2
+[4128] [D3D9] D3D9 COM kind=6 method=2
+[4128] [D3D9] D3D9 COM kind=10 method=2
+[4128] [D3D9] D3D9 COM kind=10 method=2
+[4128] [D3D9] D3D9 COM kind=10 method=2
+[4128] [D3D9] D3D9 COM kind=12 method=2
+[4128] [D3D9] D3D9 COM kind=12 method=2
+[4128] [D3D9] D3D9 COM kind=12 method=2
+[4128] [D3D9] D3D9 COM kind=6 method=2
+[4128] [D3D9] D3D9 COM kind=6 method=2
+[4128] [D3D9] D3D9 COM kind=7 method=2
+[4128] [D3D9] D3D9 COM kind=11 method=2
+[4128] [D3D9] D3D9 COM kind=2 method=16
+[4128] [D3D9] primary buffer requested 1224x540, submitting 1224x540
+[4128] [D3D9] D3D9 Reset backbuffer 1224x540 result=00000000
+[4128] [D3D9] D3D9 COM kind=2 method=60
+[4128] [D3D9] D3D9 COM kind=2 method=61
+[4128] [D3D9] D3D9 COM kind=2 method=27
+[4128] [D3D9] D3D9 COM kind=2 method=38
+[4128] [D3D9] D3D9 COM kind=2 method=40
+[4128] [D3D9] D3D9 COM kind=5 method=3
+[4128] [D3D9] D3D9 COM kind=2 method=35
+[4128] [D3D9] D3D9 COM kind=5 method=1
+[4128] [D3D9] D3D9 COM kind=11 method=5
+[4128] [D3D9] D3D9 COM kind=7 method=2
+[4128] LoadLibrary(atiadlxx.dll) -> 00000000
+[4128] LoadLibrary(atiadlxy.dll) -> 00000000
+[4128] [D3D9] D3D9 COM kind=1 method=15
+[4128] [D3D9] D3D9 COM kind=2 method=3
+[4128] [D3D9] D3D9 COM kind=2 method=37
+[4128] [D3D9] D3D9 COM kind=2 method=47
+[4128] [D3D9] D3D9 COM kind=6 method=11
+[4128] [D3D9] D3D9 COM kind=6 method=12
+[4128] [D3D9] D3D9 COM kind=7 method=11
+[4128] [D3D9] D3D9 COM kind=7 method=12
+[4128] [D3D9] CreateCubeTexture #5 edge=8 levels=1 usage=00000000 format=21 nativeFormat=21 pool=1 status=00000000 output=eb8e0b00
+[4128] [D3D9] CreateCubeTexture #6 edge=8 levels=1 usage=00000000 format=21 nativeFormat=21 pool=1 status=00000000 output=eb8e0b00
+[4128] [D3D9] CreateCubeTexture #7 edge=8 levels=1 usage=00000000 format=21 nativeFormat=21 pool=1 status=00000000 output=eb8e0b00
+[4128] [D3D9] CreateCubeTexture #8 edge=8 levels=1 usage=00000000 format=21 nativeFormat=21 pool=1 status=00000000 output=eb8e0b00
+[4128] [D3D9] D3D9 COM kind=2 method=41
+[4128] CreateFile(videos\UBI_LOGO.bik, acc 80000000, disp 3) -> 0000039C
+[4128] DirectSound: CreateSoundBuffer flags=000180E0 bytes=115712 rate=48000Hz freq=48000Hz ch=2 bits=16 block=4 duration=602.7ms handle=025B2290
+[4128] CreateThread(start 180124D0, param 0AD2FFA0, flags 4) -> handle 000003A0 tid 4160
+[4128] CreateThread(start 180124D0, param 0A826140, flags 4) -> handle 000003B0 tid 4164
+[4160] guest thread 4160 starts at 180124D0(0AD2FFA0)
+[4164] guest thread 4164 starts at 180124D0(0A826140)
+[4128] [D3D9] D3D9 COM kind=2 method=23
+[4128] [D3D9] D3D9 COM kind=3 method=17
+[4128] [D3D9] D3D9 COM kind=3 method=18
+[4128] [D3D9] D3D9 COM kind=3 method=1
+[4128] [D3D9] D3D9 COM kind=5 method=13
+[4128] [D3D9] D3D9 COM kind=5 method=14
+[4128] [D3D9] D3D9 COM kind=3 method=2
+[4128] [D3D9] D3D9 COM kind=2 method=23
+[4128] [D3D9] D3D9 COM kind=3 method=17
+[4128] [D3D9] D3D9 COM kind=3 method=18
+[4128] [D3D9] D3D9 COM kind=3 method=1
+[4128] [D3D9] D3D9 COM kind=5 method=13
+[4128] [D3D9] D3D9 COM kind=5 method=14
+[4128] [D3D9] D3D9 COM kind=3 method=2
+[4128] DirectSound: Play 025B2290 flags=1 bytes=115712 duration=602.7ms rate=48000Hz freq=48000Hz block=4
+[4128] [D3D9] D3D9 COM kind=5 method=13
+[4128] [D3D9] D3D9 COM kind=5 method=14
+[4128] [D3D9] D3D9 COM kind=2 method=43
+[4128] [D3D9] D3D9 COM kind=2 method=43
+[4128] [D3D9] D3D9 COM kind=2 method=83
+[4128] [D3D9] D3D9 COM kind=2 method=47
+[4128] [D3D9] D3D9 COM kind=2 method=42
+[4128] [D3D9] D3D9 COM kind=2 method=43
+[4128] [D3D9] D3D9 COM kind=2 method=41
+[4132] XInputGetState(0) call 4 from 009C71B0
+[4128] [D3D9] D3D9 COM kind=2 method=83
+[4128] [D3D9] D3D9 COM kind=2 method=48
+[4128] [D3D9] D3D9 COM kind=6 method=11
+[4128] [D3D9] D3D9 COM kind=6 method=12
+[4128] [D3D9] D3D9 COM kind=2 method=42
+[4128] ADPF performance hint session unavailable (tid 3360, target 33.33 ms)
+[4128] [D3D9] D3D9 COM kind=2 method=41
+[4128] [D3D9] D3D9 COM kind=2 method=83
+[4128] [D3D9] D3D9 COM kind=2 method=48
+[4128] [D3D9] D3D9 COM kind=2 method=42
+[4128] [D3D9] D3D9 COM kind=2 method=48
+[4136] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4136] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4136] CreateThread(start 00C176EF, param 041BB070, flags 0) -> handle 000003E8 tid 4168
+[4168] guest thread 4168 starts at 00C176EF(041BB070)
+[4168] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4168] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4168] guest thread 4168 exited with 0
+[4136] socket(udp) -> 100
+[4116] CreateFile(sounddata/pc/sounds_rus.pck, acc 80000000, disp 3) -> 000003F8
+[4116] CreateFile(sounddata/pc/sounds_rus.pck, acc 80000000, disp 3, overlapped) -> 000003FC
+[4116] CreateFile(DataPC_WhiteRoom.forge, acc 80000000, disp 3) -> 00000428
+[4116] CreateFile(C:\AssassinsCreed\DataPC_WhiteRoom.forge, acc 80000000, disp 3, overlapped) -> 0000042C
+[4116] CreateFile(DataPC_TitleScreen.forge, acc 80000000, disp 3) -> 00000440
+[4116] CreateFile(C:\AssassinsCreed\DataPC_TitleScreen.forge, acc 80000000, disp 3, overlapped) -> 00000444
+[4128] [D3D9] D3D9 COM kind=7 method=11
+[4128] [D3D9] D3D9 COM kind=7 method=12
+[4128] [D3D9] D3D9 COM kind=3 method=19
+[4128] [D3D9] D3D9 COM kind=3 method=20
+[4128] [D3D9] D3D9 COM kind=3 method=19
+[4128] [D3D9] D3D9 COM kind=3 method=20
+[4128] frames: 27.4 fps, game+D3D 36.2 ms, Present 0.4 ms per frame, including 9.4 ms machine lock wait
+[4128] buffer locks: 1 per frame (1 shadowed), copied in 0.0 KB, out 32.0 KB, 0.01 ms per frame
+[4128] machine lock: waits=16183 avg_wait=0.38 ms holds=17296 avg_hold=0.23 ms (all guest threads, 5 s)
+[4128] orbit: ServerBox msg 1 (38F8AADC / 38F8AAF1) -> msg 2(step=38F8AAF1, val=3)
+[4128] XInputGetState(0): packet 3 buttons 1000 (from 009C71B0)
+[4128] XInputGetState(0): packet 3 buttons 1000 (from 009C71B0)
+[4160] guest thread 4160 exited with 0
+[4164] guest thread 4164 exited with 0
+[4128] CreateFile(videos\ru\Warning_Disclaimer.bik, acc 80000000, disp 3) -> 00000468
+[4128] CreateFile(videos\ru\Warning_Disclaimer.bik, acc 80000000, disp 3) -> 0000046C
+[4128] [D3D9] D3D9 COM kind=3 method=17
+[4128] [D3D9] D3D9 COM kind=3 method=18
+[0] DirectSound: 1 buffers playing (2 streaming peak), mix peak 0.166 (last 10 s, locks=561, nz=97, underruns=1, producer_unlocks=558 max_write_gap=539.4 ms)
+[0] DirectSound: AAudio health xruns=0 queued=384 frames (8.0 ms) capacity=3072 burst=96 callback=0 rate=48000 perf=LOW_LATENCY sharing=EXCLUSIVE timestamp=OK pending=11.96 ms ts_age=19.04 ms callbacks=5001 max_gap=4.17 ms max_mix=0.27 ms mix_contention=0 fallback_mixes=0
+[4128] XInputGetState(0): packet 6 buttons 1000 (from 009C71B0)
+[4140] XInputGetState(0): packet 6 buttons 1000 (from 009C71B0)
+[4128] XInputGetState(0): packet 7 buttons 1000 (from 009C71B0)
+[4128] XInputGetState(0): packet 9 buttons 1000 (from 009C71B0)
+[4128] XInputGetState(0): packet 9 buttons 1000 (from 009C71B0)
+[4128] XInputGetState(0): packet 9 buttons 1000 (from 009C71B0)
+[4128] XInputGetState(0): packet 12 buttons 1000 (from 009C71B0)
+[4128] XInputGetState(0): packet 12 buttons 1000 (from 009C71B0)
+[4128] XInputGetState(0): packet 15 buttons 4000 (from 009C71B0)
+[4128] XInputGetState(0): packet 15 buttons 4000 (from 009C71B0)
+[4128] frames: 30.1 fps, game+D3D 32.7 ms, Present 0.5 ms per frame, including 6.8 ms machine lock wait
+[4128] buffer locks: 1 per frame (1 shadowed), copied in 2.4 KB, out 34.4 KB, 0.01 ms per frame
+[4128] machine lock: waits=7115 avg_wait=1.01 ms holds=7366 avg_hold=0.54 ms (all guest threads, 5 s)
+[4128] frames: 26.9 fps, game+D3D 33.1 ms, Present 4.1 ms per frame, including 5.5 ms machine lock wait
+[4128] buffer locks: 1 per frame (1 shadowed), copied in 0.0 KB, out 32.0 KB, 0.01 ms per frame
+[4128] machine lock: waits=3553 avg_wait=1.52 ms holds=3824 avg_hold=0.93 ms (all guest threads, 5 s)
+[4128] [D3D9] D3D9 COM kind=2 method=29
+[4128] [D3D9] D3D9 COM kind=2 method=37
+[4128] [D3D9] D3D9 COM kind=2 method=39
+[4128] [D3D9] D3D9 COM kind=2 method=40
+[4128] [D3D9] D3D9 COM kind=2 method=38
+[4128] [D3D9] D3D9 COM kind=11 method=5
+[4128] [D3D9] D3D9 COM kind=2 method=37
+[4128] [D3D9] D3D9 COM kind=2 method=39
+[4128] [D3D9] D3D9 COM kind=11 method=5
+[4128] [D3D9] D3D9 COM kind=2 method=39
+[4128] [D3D9] D3D9 COM kind=12 method=6
+[4128] [D3D9] D3D9 COM kind=12 method=6
+[4128] [D3D9] D3D9 COM kind=12 method=6
+[4128] [D3D9] D3D9 COM kind=2 method=29
+[4128] [D3D9] D3D9 COM kind=12 method=7
+[4128] [D3D9] D3D9 COM kind=12 method=7
+[4128] [D3D9] D3D9 COM kind=12 method=7
+[4128] [D3D9] D3D9 COM kind=2 method=29
+[4128] [D3D9] D3D9 COM kind=2 method=24
+[4128] [D3D9] D3D9 COM kind=2 method=24
+[4128] [D3D9] D3D9 COM kind=14 method=19
+[4128] [D3D9] D3D9 COM kind=14 method=20
+[4128] [D3D9] D3D9 COM kind=2 method=34
+[4128] [D3D9] D3D9 COM kind=14 method=19
+[4128] [D3D9] D3D9 COM kind=14 method=20
+[4128] CreateFile(OnlineConfigHost.txt -> /storage/emulated/0/Android/data/ch.plum.ac2recomp/files/AssassinsCreed2/OnlineConfigHost.txt, acc 80000000, disp 3) failed: No such file or directory
+[4128] [D3D9] D3D9 COM kind=14 method=2
+[4128] [D3D9] D3D9 COM kind=14 method=2
+[4128] [D3D9] D3D9 COM kind=2 method=24
+[4128] [D3D9] D3D9 COM kind=14 method=19
+[4128] [D3D9] D3D9 COM kind=14 method=20
+[4128] [D3D9] D3D9 COM kind=2 method=34
+[4128] [D3D9] D3D9 COM kind=2 method=34
+[4128] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4128] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4128] CreateThread(start 00C176EF, param 041BB070, flags 0) -> handle 00000484 tid 4172
+[4172] guest thread 4172 starts at 00C176EF(041BB070)
+[4172] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4172] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4172] guest thread 4172 exited with 0
+[4128] socket(udp) -> 100
+[4128] CreateFile(OnlineConfigHost.txt -> /storage/emulated/0/Android/data/ch.plum.ac2recomp/files/AssassinsCreed2/OnlineConfigHost.txt, acc 80000000, disp 3) failed: No such file or directory
+[4128] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4128] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4128] CreateThread(start 00C176EF, param 041BB070, flags 0) -> handle 000004A8 tid 4176
+[4176] guest thread 4176 starts at 00C176EF(041BB070)
+[4176] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4176] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4176] guest thread 4176 exited with 0
+[4128] socket(udp) -> 100
+[0] DirectSound: 1 buffers playing (1 streaming peak), mix peak 0.096 (last 10 s, locks=468, nz=65, underruns=0, producer_unlocks=468 max_write_gap=46.9 ms)
+[0] DirectSound: AAudio health xruns=0 queued=384 frames (8.0 ms) capacity=3072 burst=96 callback=0 rate=48000 perf=LOW_LATENCY sharing=EXCLUSIVE timestamp=OK pending=12.17 ms ts_age=15.85 ms callbacks=5001 max_gap=5.52 ms max_mix=0.22 ms mix_contention=0 fallback_mixes=0
+[4128] CreateFile(OnlineConfigHost.txt -> /storage/emulated/0/Android/data/ch.plum.ac2recomp/files/AssassinsCreed2/OnlineConfigHost.txt, acc 80000000, disp 3) failed: No such file or directory
+[4128] GetProcAddress(kernel32.dll, EncodePointer) -> FFE00240
+[4128] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4128] CreateThread(start 00C176EF, param 041BB070, flags 0) -> handle 000004CC tid 4180
+[4180] guest thread 4180 starts at 00C176EF(041BB070)
+[4180] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4180] GetProcAddress(kernel32.dll, DecodePointer) -> FFE00250
+[4180] guest thread 4180 exited with 0
+[4128] socket(udp) -> 100
+[4128] orbit: GetSavegameList(req=9, prod=4) -> 1 saves
+[4128] orbit: GetSavegameReader(prod=4, id=1) -> 6F010000 (36414 bytes)
+[4128] orbit: ReaderRead(6F010000, off=0, len=36414) -> 36414
+[4128] orbit: GetSavegameList(req=12, prod=4) -> 1 saves
+[4128] orbit: GetSavegameList(req=13, prod=4) -> 1 saves
+[4128] CreateFile(C:\AssassinsCreed\AssassinsCreedIIGame.exe, acc 80000000, disp 3, overlapped) -> 000004DC
+[4128] frames: 20.4 fps, game+D3D 48.6 ms, Present 0.3 ms per frame, including 9.7 ms machine lock wait
+[4128] buffer locks: 325 per frame (325 shadowed), copied in 0.0 KB, out 200.4 KB, 0.68 ms per frame
+[4128] machine lock: waits=12158 avg_wait=1.01 ms holds=37230 avg_hold=0.12 ms (all guest threads, 5 s)
+[4128] [D3D9] D3D9 COM kind=7 method=2
+[4116] CreateFile(DataPC_Abstergo.forge, acc 80000000, disp 3) -> 000004E4
+[4116] CreateFile(C:\AssassinsCreed\DataPC_Abstergo.forge, acc 80000000, disp 3, overlapped) -> 000004E8
+[4128] orbit: ServerBox msg 1 (A534890D / A5348922) -> msg 2(step=A5348922, val=3)
+[4128] [D3D9] D3D9 COM kind=3 method=10
+[4128] [D3D9] D3D9 COM kind=3 method=10
+[4128] [D3D9] D3D9 COM kind=3 method=10
+[4128] frames: 28.9 fps, game+D3D 33.8 ms, Present 0.8 ms per frame, including 8.1 ms machine lock wait
+[4128] buffer locks: 88 per frame (88 shadowed), copied in 1.0 KB, out 121.8 KB, 0.20 ms per frame
+[4128] machine lock: waits=8404 avg_wait=2.06 ms holds=10556 avg_hold=0.42 ms (all guest threads, 5 s)
+[0] DirectSound: 1 buffers playing (1 streaming peak), mix peak 0.143 (last 10 s, locks=469, nz=469, underruns=0, producer_unlocks=469 max_write_gap=49.4 ms)
+[0] DirectSound: AAudio health xruns=0 queued=384 frames (8.0 ms) capacity=3072 burst=96 callback=0 rate=48000 perf=LOW_LATENCY sharing=EXCLUSIVE timestamp=OK pending=12.15 ms ts_age=24.86 ms callbacks=5004 max_gap=4.08 ms max_mix=0.18 ms mix_contention=0 fallback_mixes=0
+[4128] frames: 29.4 fps, game+D3D 33.3 ms, Present 0.8 ms per frame, including 9.6 ms machine lock wait
+[4128] buffer locks: 103 per frame (90 shadowed), copied in 60.6 KB, out 158.9 KB, 0.22 ms per frame
+[4128] machine lock: waits=9053 avg_wait=1.98 ms holds=9408 avg_hold=0.48 ms (all guest threads, 5 s)
+[4128] frames: 28.3 fps, game+D3D 34.4 ms, Present 0.9 ms per frame, including 10.8 ms machine lock wait
+[4128] buffer locks: 83 per frame (82 shadowed), copied in 5.2 KB, out 76.9 KB, 0.14 ms per frame
+[4128] machine lock: waits=7970 avg_wait=2.51 ms holds=8261 avg_hold=0.53 ms (all guest threads, 5 s)
+[0] DirectSound: 1 buffers playing (1 streaming peak), mix peak 0.044 (last 10 s, locks=468, nz=468, underruns=0, producer_unlocks=468 max_write_gap=51.9 ms)
+[0] DirectSound: AAudio health xruns=0 queued=384 frames (8.0 ms) capacity=3072 burst=96 callback=0 rate=48000 perf=LOW_LATENCY sharing=EXCLUSIVE timestamp=OK pending=12.29 ms ts_age=31.71 ms callbacks=5004 max_gap=4.08 ms max_mix=0.32 ms mix_contention=0 fallback_mixes=0
+[4128] orbit: ServerBox msg 0003 (len=20)
+[4128] frames: 28.0 fps, game+D3D 34.8 ms, Present 0.9 ms per frame, including 11.6 ms machine lock wait
+[4128] buffer locks: 82 per frame (82 shadowed), copied in 1.8 KB, out 73.8 KB, 0.13 ms per frame
+[4128] machine lock: waits=8655 avg_wait=2.23 ms holds=12219 avg_hold=0.36 ms (all guest threads, 5 s)
+[4128] [D3D9] D3D9 COM kind=6 method=13
+[4124] orbit: GetSavegameList(req=14, prod=4) -> 1 saves
+[4124] orbit: GetSavegameWriter(prod=4, id=1) -> 6F020000
+[4124] orbit: WriterWrite(6F020000, len=36414) -> 36414
+[4124] orbit: saved /storage/emulated/0/Android/data/ch.plum.ac2recomp/files/user/Saves/4/1.sav (36414 bytes)
+[4128] frames: 25.7 fps, game+D3D 38.0 ms, Present 1.0 ms per frame, including 11.0 ms machine lock wait
+[4128] buffer locks: 11 per frame (11 shadowed), copied in 0.2 KB, out 56.0 KB, 0.06 ms per frame
+[4128] machine lock: waits=13865 avg_wait=1.70 ms holds=26734 avg_hold=0.17 ms (all guest threads, 5 s)
+[0] DirectSound: 1 buffers playing (1 streaming peak), mix peak 0.114 (last 10 s, locks=440, nz=440, underruns=0, producer_unlocks=440 max_write_gap=67.6 ms)
+[0] DirectSound: AAudio health xruns=0 queued=384 frames (8.0 ms) capacity=3072 burst=96 callback=0 rate=48000 perf=LOW_LATENCY sharing=EXCLUSIVE timestamp=OK pending=13.19 ms ts_age=38.82 ms callbacks=5002 max_gap=4.29 ms max_mix=0.59 ms mix_contention=0 fallback_mixes=0
+[4128] frames: 26.5 fps, game+D3D 36.8 ms, Present 0.9 ms per frame, including 9.7 ms machine lock wait
+[4128] buffer locks: 10 per frame (10 shadowed), copied in 0.0 KB, out 42.8 KB, 0.05 ms per frame
+[4128] machine lock: waits=12368 avg_wait=1.87 ms holds=17384 avg_hold=0.27 ms (all guest threads, 5 s)
+[4128] frames: 27.7 fps, game+D3D 35.4 ms, Present 0.6 ms per frame, including 9.3 ms machine lock wait
+[4128] buffer locks: 10 per frame (10 shadowed), copied in 0.0 KB, out 40.6 KB, 0.04 ms per frame
+[4128] machine lock: waits=13995 avg_wait=1.73 ms holds=17697 avg_hold=0.26 ms (all guest threads, 5 s)
+[0] DirectSound: 1 buffers playing (1 streaming peak), mix peak 0.485 (last 10 s, locks=302, nz=302, underruns=2, producer_unlocks=302 max_write_gap=120.2 ms)
+[0] DirectSound: AAudio health xruns=0 queued=384 frames (8.0 ms) capacity=3072 burst=96 callback=0 rate=48000 perf=LOW_LATENCY sharing=EXCLUSIVE timestamp=OK pending=12.17 ms ts_age=42.85 ms callbacks=5002 max_gap=4.05 ms max_mix=0.40 ms mix_contention=0 fallback_mixes=0
+[4128] orbit: ServerBox msg 1 (89D2D303 / 89D2D308) -> msg 2(step=89D2D308, val=3)
+[4128] frames: 19.7 fps, game+D3D 48.3 ms, Present 2.3 ms per frame, including 15.9 ms machine lock wait
+[4128] buffer locks: 16 per frame (16 shadowed), copied in 0.0 KB, out 38.1 KB, 0.04 ms per frame
+[4128] machine lock: waits=12361 avg_wait=1.92 ms holds=254297 avg_hold=0.02 ms (all guest threads, 5 s)
+[4128] frames: 26.2 fps, game+D3D 37.4 ms, Present 0.8 ms per frame, including 9.8 ms machine lock wait
+[4128] buffer locks: 8 per frame (8 shadowed), copied in 0.0 KB, out 33.0 KB, 0.04 ms per frame
+[4128] machine lock: waits=10705 avg_wait=2.47 ms holds=10705 avg_hold=0.43 ms (all guest threads, 5 s)
+[0] DirectSound: 1 buffers playing (1 streaming peak), mix peak 0.482 (last 10 s, locks=267, nz=267, underruns=7, producer_unlocks=267 max_write_gap=107.4 ms)
+[0] DirectSound: AAudio health xruns=0 queued=384 frames (8.0 ms) capacity=3072 burst=96 callback=0 rate=48000 perf=LOW_LATENCY sharing=EXCLUSIVE timestamp=OK pending=12.06 ms ts_age=13.96 ms callbacks=5007 max_gap=3.76 ms max_mix=0.35 ms mix_contention=0 fallback_mixes=0
+[4128] [D3D9] D3D9 COM kind=6 method=13
+[4128] [D3D9] D3D9 COM kind=6 method=13
+[4128] frames: 30.1 fps, game+D3D 32.7 ms, Present 0.5 ms per frame, including 5.9 ms machine lock wait
+[4128] buffer locks: 4 per frame (3 shadowed), copied in 2.1 KB, out 34.9 KB, 0.04 ms per frame
+[4128] machine lock: waits=10764 avg_wait=1.94 ms holds=15524 avg_hold=0.28 ms (all guest threads, 5 s)
+
+=== stderr.log ===
+ac_jit_cache path=/storage/emulated/0/Android/data/ch.plum.ac2recomp/files/user/jit-cache/acjit-v6-aarch64-72d76d91d1e14621.bin loaded=33843 bytes=54961604
+ac_jit_init base=0x00400000 size=0x216e000 code=0x00401000..0x01ca3000 sha16=72d76d91d1e14621 cached=33843
+ac_jit_add_image base=0x18000000 size=0x38000 code=0x18001000..0x18023400
+info:  Game: app_process64
+info:  DXVK: native-1.9.2b-android-arm64
+info:  Found config file: /storage/emulated/0/Android/data/ch.plum.ac2recomp/files/user/dxvk-ac.conf
+info:  Effective configuration:
+info:    dxvk.numCompilerThreads = 2
+info:    d3d9.maxAvailableMemory = 2048
+info:  Built-in extension providers:
+info:    Android WSI
+info:  Enabled instance extensions:
+info:    VK_KHR_android_surface
+info:    VK_KHR_get_surface_capabilities2
+info:    VK_KHR_surface
+info:  D3D9: VK_FORMAT_D16_UNORM_S8_UINT -> VK_FORMAT_D24_UNORM_S8_UINT
+info:  Turnip Adreno (TM) 740:
+info:    Driver: 26.99.99
+info:    Vulkan: 1.4.368
+info:    Memory Heap[0]: 
+info:      Size: 8395 MiB
+info:      Flags: 0x1
+info:      Memory Type[0]: Property Flags = 0x7
+info:      Memory Type[1]: Property Flags = 0xf
+info:      Memory Type[2]: Property Flags = 0xb
+info:      Memory Type[3]: Property Flags = 0x11
+info:  Device properties:
+info:    Device name:     : Turnip Adreno (TM) 740
+info:    Driver version   : 26.99.99
+info:  Enabled device extensions:
+info:    VK_EXT_4444_formats
+info:    VK_EXT_conservative_rasterization
+info:    VK_EXT_custom_border_color
+info:    VK_EXT_depth_clip_enable
+info:    VK_EXT_extended_dynamic_state
+info:    VK_EXT_host_query_reset
+info:    VK_EXT_robustness2
+info:    VK_EXT_shader_demote_to_helper_invocation
+info:    VK_EXT_shader_stencil_export
+info:    VK_EXT_shader_viewport_index_layer
+info:    VK_EXT_transform_feedback
+info:    VK_EXT_vertex_attribute_divisor
+info:    VK_KHR_create_renderpass2
+info:    VK_KHR_depth_stencil_resolve
+info:    VK_KHR_draw_indirect_count
+info:    VK_KHR_driver_properties
+info:    VK_KHR_image_format_list
+info:    VK_KHR_sampler_mirror_clamp_to_edge
+info:    VK_KHR_shader_float_controls
+info:    VK_KHR_swapchain
+info:  Device features:
+info:    robustBufferAccess                     : 1
+info:    fullDrawIndexUint32                    : 1
+info:    imageCubeArray                         : 1
+info:    independentBlend                       : 1
+info:    geometryShader                         : 1
+info:    tessellationShader                     : 0
+info:    sampleRateShading                      : 1
+info:    dualSrcBlend                           : 0
+info:    logicOp                                : 0
+info:    multiDrawIndirect                      : 0
+info:    drawIndirectFirstInstance              : 0
+info:    depthClamp                             : 1
+info:    depthBiasClamp                         : 1
+info:    fillModeNonSolid                       : 1
+info:    depthBounds                            : 1
+info:    multiViewport                          : 1
+info:    samplerAnisotropy                      : 1
+info:    textureCompressionBC                   : 1
+info:    occlusionQueryPrecise                  : 1
+info:    pipelineStatisticsQuery                : 1
+info:    vertexPipelineStoresAndAtomics         : 1
+info:    fragmentStoresAndAtomics               : 0
+info:    shaderImageGatherExtended              : 0
+info:    shaderStorageImageExtendedFormats      : 0
+info:    shaderStorageImageReadWithoutFormat    : 0
+info:    shaderStorageImageWriteWithoutFormat   : 1
+info:    shaderClipDistance                     : 1
+info:    shaderCullDistance                     : 1
+info:    shaderFloat64                          : 0
+info:    shaderInt64                            : 0
+info:    variableMultisampleRate                : 0
+info:  VK_EXT_4444_formats
+info:    formatA4R4G4B4                         : 1
+info:    formatA4B4G4R4                         : 1
+info:  VK_EXT_custom_border_color
+info:    customBorderColors                     : 1
+info:    customBorderColorWithoutFormat         : 1
+info:  VK_EXT_depth_clip_enable
+info:    depthClipEnable                        : 1
+info:  VK_EXT_extended_dynamic_state
+info:    extendedDynamicState                   : 1
+info:  VK_EXT_host_query_reset
+info:    hostQueryReset                         : 1
+info:  VK_EXT_memory_priority
+info:    memoryPriority                         : 0
+info:  VK_EXT_robustness2
+info:    robustBufferAccess2                    : 1
+info:    robustImageAccess2                     : 0
+info:    nullDescriptor                         : 1
+info:  VK_EXT_shader_demote_to_helper_invocation
+info:    shaderDemoteToHelperInvocation         : 1
+info:  VK_EXT_transform_feedback
+info:    transformFeedback                      : 0
+info:    geometryStreams                        : 0
+info:  VK_EXT_vertex_attribute_divisor
+info:    vertexAttributeInstanceRateDivisor     : 1
+info:    vertexAttributeInstanceRateZeroDivisor : 1
+info:  VK_KHR_buffer_device_address
+info:    bufferDeviceAddress                    : 0
+info:  Queue families:
+info:    Graphics : 0
+info:    Transfer : 0
+info:  DxvkPipelineCache: loaded 4056273 bytes
+info:  DXVK: Read 455 valid state cache entries
+info:  DXVK: Using 2 compiler threads
+info:  D3D9DeviceEx::ResetSwapChain:
+info:    Requested Presentation Parameters
+info:      - Width:              1224
+info:      - Height:             540
+info:      - Format:             D3D9Format::X8R8G8B8
+info:      - Auto Depth Stencil: true
+info:                  ^ Format: D3D9Format::D24S8
+info:      - Windowed:           false
+info:  Presenter: Actual swap chain properties:
+info:    Format:       VK_FORMAT_R8G8B8A8_UNORM
+info:    Present mode: VK_PRESENT_MODE_MAILBOX_KHR
+info:    Buffer size:  2448x1080
+info:    Image count:  6
+info:    Exclusive FS: 0
+warn:  ConvertFormat: Unknown format encountered: D3D9Format::R2VB
+info:  D3D9DeviceEx::ResetSwapChain:
+info:    Requested Presentation Parameters
+info:      - Width:              1224
+info:      - Height:             540
+info:      - Format:             D3D9Format::X8R8G8B8
+info:      - Auto Depth Stencil: true
+info:                  ^ Format: D3D9Format::D24S8
+info:      - Windowed:           false
+warn:  D3D9DeviceEx::SetRenderState: Unhandled render state 165
+ac_jit compiled count=1 target=0x00423f10 insns=20 bytes=680 relocs=2
+info:  Presenter: Actual swap chain properties:
+info:    Format:       VK_FORMAT_R8G8B8A8_UNORM
+info:    Present mode: VK_PRESENT_MODE_MAILBOX_KHR
+info:    Buffer size:  2448x1080
+info:    Image count:  7
+info:    Exclusive FS: 0
+ac_jit compiled count=2 target=0x00c18c8c insns=11 bytes=172 relocs=0
+ac_jit compiled count=3 target=0x00c18de7 insns=1 bytes=120 relocs=0
+ac_jit compiled count=4 target=0x00fd7880 insns=68 bytes=2076 relocs=8
+ac_jit compiled count=5 target=0x00fcc4f0 insns=26 bytes=932 relocs=3
+ac_jit compiled count=6 target=0x00c799e0 insns=16 bytes=408 relocs=0
+ac_jit compiled count=7 target=0x00c79a41 insns=26 bytes=1236 relocs=5
+ac_jit compiled count=8 target=0x00c67a10 insns=4 bytes=152 relocs=0
+ac_jit compiled count=9 target=0x00c6af90 insns=16 bytes=472 relocs=2
+ac_jit compiled count=10 target=0x00c6e080 insns=28 bytes=968 relocs=3
+ac_jit compiled count=11 target=0x00c6afd0 insns=3 bytes=112 relocs=0
+ac_jit compiled count=12 target=0x0043d6e0 insns=49 bytes=1516 relocs=5
+ac_jit compiled count=13 target=0x00dc1371 insns=338 bytes=15536 relocs=109
