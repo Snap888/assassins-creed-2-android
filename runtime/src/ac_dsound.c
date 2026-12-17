@@ -650,7 +650,7 @@ static void ds_CreateSoundBuffer(void) {
     pthread_mutex_unlock(&g_ds.mu);
     if (slot < 0) { tm_gfree(b->data->va); free(b->data); free(b); TM_WARN("DirectSound: out of voices"); RET(DSERR_OUTOFMEMORY, 4); }
     wr32(out, new_iface(&c_buf, b));
-    if (ds_log()) TM_INFO("DirectSound: CreateSoundBuffer flags %08X, %u bytes, %u Hz %u ch %u bit -> %08X", flags, bytes, b->rate, b->channels, b->bits, rd32(out));
+    TM_INFO("DirectSound: CreateSoundBuffer flags=%08X bytes=%u rate=%uHz freq=%uHz ch=%u bits=%u block=%u duration=%.1fms handle=%08X", flags, bytes, b->rate, b->frequency, b->channels, b->bits, b->block, (double)(bytes / b->block) * 1000.0 / (double)b->rate, rd32(out));
     RET(DS_OK, 4);
 }
 static void ds_GetCaps(void) {
@@ -770,7 +770,7 @@ static void b_Lock(void) {
 }
 static void b_Play(void) {
     ds_buffer *b = buf_of(ARG(0));
-    if (ds_log()) TM_INFO("DirectSound: Play %08X flags %X", ARG(0), ARG(3));
+    TM_INFO("DirectSound: Play %08X flags=%X bytes=%u duration=%.1fms rate=%uHz freq=%uHz block=%u", ARG(0), ARG(3), b->data ? b->data->bytes : 0, (b->data && b->block && b->rate) ? (double)(b->data->bytes / b->block) * 1000.0 / (double)b->rate : 0.0, b->rate, b->frequency, b->block);
     pthread_mutex_lock(&g_ds.mu);
     b->looping = (ARG(3) & DSBPLAY_LOOPING) != 0; b->playing = 1;
     b->last_byte = (uint32_t)b->pos * b->block;
