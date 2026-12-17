@@ -72,7 +72,7 @@ for name in need.values():
             off = sec_off + i * 40
             if off + 40 > len(head):
                 sys.exit(f"{name}: truncated PE section table")
-            sec_name = head[off:off + 8].split(b"\\0", 1)[0]
+            sec_name = head[off:off + 8].split(b"\0", 1)[0]
             vsize, vaddr, rsize = (int.from_bytes(head[off + x:off + x + 4], "little") for x in (8, 12, 16))
             flags = int.from_bytes(head[off + 36:off + 40], "little")
             has_text |= sec_name == b".text"
