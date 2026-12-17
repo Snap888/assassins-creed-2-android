@@ -74,4 +74,7 @@
     <string name="imp_done">"Game data imported: %1$d files, %2$.1f GB."</string>
     <string name="touch_high">"HIGH"</string>
     <string name="touch_lock">"LOCK"</string>
+    <string name="imp_bad_pe">The game EXE is not a valid PE32 executable or has an invalid code entry point.</string>
+    <string name="imp_bad_arch">Unsupported game EXE architecture. Assassin\\'s Creed II requires a 32-bit x86 executable.</string>
+    <string name="imp_not_game_exe">This is Ubisoft Game Update (the updater), not the Assassin\\'s Creed II game executable. Select the folder containing AssassinsCreedIIGame.exe.</string>
 </resources>
