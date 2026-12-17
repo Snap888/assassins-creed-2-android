@@ -612,7 +612,21 @@ static uint64_t g_mach_grants;
 static __thread uint64_t t_diag_ns[4];
 static __thread int g_diag = -1;
 static __thread int t_measure_wait;
-void tm_measure_machine_wait(void) { t_measure_wait = 1; t_diag_ns[0] = 0; }
+static __thread uint64_t t_machine_hold_start;
+static _Atomic int g_measure_all_machine_locks;
+static _Atomic uint64_t g_machine_wait_ns, g_machine_hold_ns;
+static _Atomic uint32_t g_machine_waits, g_machine_holds;
+void tm_measure_machine_wait(void) {
+    t_measure_wait = 1;
+    t_diag_ns[0] = 0;
+    atomic_store_explicit(&g_measure_all_machine_locks, 1, memory_order_release);
+}
+void tm_machine_stats_take(uint64_t *wait_ns, uint64_t *hold_ns, uint32_t *waits, uint32_t *holds) {
+    if (wait_ns) *wait_ns = atomic_exchange_explicit(&g_machine_wait_ns, 0, memory_order_acq_rel);
+    if (hold_ns) *hold_ns = atomic_exchange_explicit(&g_machine_hold_ns, 0, memory_order_acq_rel);
+    if (waits) *waits = atomic_exchange_explicit(&g_machine_waits, 0, memory_order_acq_rel);
+    if (holds) *holds = atomic_exchange_explicit(&g_machine_holds, 0, memory_order_acq_rel);
+}
 int tm_diag_on(void) {
     if (g_diag < 0) { const char *e = getenv("TM_FRAME_LOG"); g_diag = e && *e && atoi(e) > 0 ? atoi(e) : 0; }
     return g_diag;
@@ -625,6 +639,7 @@ int tm_machine_held(void) { return t_holds != 0; }
 void tm_machine_lock(void) {
     if (!tm_cpu_bound()) tm_cpu_bind();           /* first guest activity of this host thread */
     if (t_holds) tm_fatal("machine lock re-entered");
+    int measure_lock = atomic_load_explicit(&g_measure_all_machine_locks, memory_order_acquire) || g_diag > 0 || t_measure_wait;
     pthread_mutex_lock(&g_mach_mu);
     if (!g_mach_held) g_mach_held = 1;
     else {
@@ -649,16 +664,28 @@ void tm_machine_lock(void) {
             if (!w->next) g_mach_tail = w;
         }
         atomic_fetch_add_explicit(&g_mach_waiters, 1, memory_order_release);
-        uint64_t t0 = (g_diag > 0 || t_measure_wait) ? tm_now_ns() : 0;
+        uint64_t t0 = measure_lock ? tm_now_ns() : 0;
         while (!w->granted) pthread_cond_wait(&w->cv, &g_mach_mu);
-        if (t0) t_diag_ns[0] += tm_now_ns() - t0;
+        if (t0) {
+            uint64_t elapsed = tm_now_ns() - t0;
+            t_diag_ns[0] += elapsed;
+            atomic_fetch_add_explicit(&g_machine_wait_ns, elapsed, memory_order_relaxed);
+            atomic_fetch_add_explicit(&g_machine_waits, 1, memory_order_relaxed);
+        }
     }
     pthread_mutex_unlock(&g_mach_mu);
     t_holds = 1;
+    t_machine_hold_start = measure_lock ? tm_now_ns() : 0;
 }
 
 void tm_machine_unlock(void) {
     if (!t_holds) tm_fatal("machine lock released without being held");
+    if (t_machine_hold_start) {
+        uint64_t held = tm_now_ns() - t_machine_hold_start;
+        atomic_fetch_add_explicit(&g_machine_hold_ns, held, memory_order_relaxed);
+        atomic_fetch_add_explicit(&g_machine_holds, 1, memory_order_relaxed);
+        t_machine_hold_start = 0;
+    }
     t_holds = 0;
     pthread_mutex_lock(&g_mach_mu);
     tm_waiter *w = g_mach_head;
