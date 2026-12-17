@@ -477,12 +477,16 @@ static void *supervisor_main(void *arg) {
                 int64_t ts_frame = 0, ts_ns = 0;
                 aaudio_result_t ts_result = AAudioStream_getTimestamp(g_aa, CLOCK_MONOTONIC, &ts_frame, &ts_ns);
                 int64_t frames_written = AAudioStream_getFramesWritten(g_aa);
-                int64_t pending_frames = (ts_result == AAUDIO_OK && frames_written >= ts_frame)
-                        ? frames_written - ts_frame : -1;
-                double pending_ms = (pending_frames >= 0 && rate > 0)
-                        ? (double)pending_frames * 1000.0 / (double)rate : -1.0;
                 double timestamp_age_ms = (ts_result == AAUDIO_OK && now >= (uint64_t)ts_ns)
                         ? (double)(now - (uint64_t)ts_ns) / 1e6 : -1.0;
+                int64_t pending_frames = -1;
+                if (ts_result == AAUDIO_OK && frames_written >= ts_frame && rate > 0 && timestamp_age_ms >= 0.0) {
+                    int64_t elapsed_frames = (int64_t)(timestamp_age_ms * (double)rate / 1000.0);
+                    pending_frames = frames_written - ts_frame - elapsed_frames;
+                    if (pending_frames < 0) pending_frames = 0;
+                }
+                double pending_ms = (pending_frames >= 0 && rate > 0)
+                        ? (double)pending_frames * 1000.0 / (double)rate : -1.0;
                 int32_t burst = AAudioStream_getFramesPerBurst(g_aa);
                 int32_t callback_frames = AAudioStream_getFramesPerDataCallback(g_aa);
                 int32_t capacity = AAudioStream_getBufferCapacityInFrames(g_aa);
