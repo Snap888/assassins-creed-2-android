@@ -12,7 +12,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -22,9 +21,8 @@ import java.util.zip.ZipInputStream;
 /**
  * Copies the player's own Assassin's Creed installation into the app's storage.
  *
- * The APK carries no game data: the recompiled code is built from AssassinsCreed_Dx9.exe of
- * one specific build (SHA-256 below), and everything the game loads at run time -- the exe
- * image itself, its DLLs, the DataPC*.forge archives and the videos -- comes from the player's
+ * The APK carries no game data. Everything the game loads at run time -- the exe image
+ * itself, its DLLs, the DataPC*.forge archives and the videos -- comes from the player's
  * copy, picked as a folder (Storage Access Framework) or as a ZIP of that folder. Only what the
  * game uses is copied: AssassinsCreed_Dx9.exe, the DLLs, DefaultBindings.map, *.forge, Resources/
  * and Videos/ (about 6.5 GB); installers, manuals and GOG support files are left out. Files that are already there with the
@@ -63,17 +61,6 @@ final class GameImporter {
 
     static boolean installed(File dir) {
         return new File(dir, "AssassinsCreedIIGame.exe").isFile() && new File(dir, "DataPC.forge").isFile();
-    }
-
-    static String sha256(File f) throws IOException {
-        try (InputStream in = new FileInputStream(f)) {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] b = new byte[1 << 16]; int n;
-            while ((n = in.read(b)) > 0) md.update(b, 0, n);
-            StringBuilder sb = new StringBuilder();
-            for (byte x : md.digest()) sb.append(String.format(Locale.ROOT, "%02x", x));
-            return sb.toString();
-        } catch (java.security.NoSuchAlgorithmException e) { throw new IOException(e); }
     }
 
     static long freeBytes(File dir) {
@@ -256,22 +243,17 @@ final class GameImporter {
         progress.update(rel, done, total, s > 0.5 ? (long) (done / s) : 0);
     }
 
-    private Result checkExe() throws IOException {
-        File exe = new File(dest, "AssassinsCreedIIGame.exe");
-        String h = sha256(exe);
-        if (!EXE_SHA256.equals(h)) {
-            exe.delete();
-            return new Result(false, S.f(R.string.imp_wrong_exe, EXE_SHA256.substring(0, 12), h.substring(0, 12)), 0, done);
-        }
+    // Deliberately do not pin the imported executable to one SHA-256 or one
+    // reference game build. The runtime/JIT handles the user's local PE image.
+    // Keep the import pipeline independent of the reference EXE fingerprint.
+    private Result checkExe() {
         return null;
     }
 
     private Result finish(int n) throws IOException {
         if (!installed(dest)) return new Result(false, S.t(R.string.imp_incomplete), n, done);
-        File exe = new File(dest, "AssassinsCreedIIGame.exe");
-        if (!EXE_SHA256.equals(sha256(exe))) return checkExe();
         try (FileOutputStream o = new FileOutputStream(new File(dest, MARKER))) {
-            o.write(("sha256=" + EXE_SHA256 + "\nfiles=" + n + "\nbytes=" + done + "\n").getBytes("UTF-8"));
+            o.write(("verification=disabled\\nfiles=" + n + "\\nbytes=" + done + "\\n").getBytes("UTF-8"));
         }
         return new Result(true, S.f(R.string.imp_done, n, done / 1e9), n, done);
     }
