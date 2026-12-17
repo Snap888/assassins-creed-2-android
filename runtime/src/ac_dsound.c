@@ -264,11 +264,23 @@ static AAudioStream *g_aa;
 static _Atomic int g_aa_restart;
 static _Atomic int g_aa_use_none;
 static _Atomic uint64_t g_aa_last_cb;
+static _Atomic uint64_t g_aa_max_gap_ns;
+static _Atomic uint64_t g_aa_max_work_ns;
+static _Atomic uint32_t g_aa_cb_count;
+static void aa_atomic_max(_Atomic uint64_t *dst, uint64_t value) {
+    uint64_t old = atomic_load_explicit(dst, memory_order_relaxed);
+    while (value > old && !atomic_compare_exchange_weak_explicit(
+            dst, &old, value, memory_order_relaxed, memory_order_relaxed)) {}
+}
 static aaudio_data_callback_result_t aa_cb(AAudioStream *s, void *u, void *data, int32_t frames) {
     (void)s; (void)u;
-    g_aa_last_cb = ds_now_ns();
+    uint64_t start = ds_now_ns();
+    uint64_t previous = atomic_exchange_explicit(&g_aa_last_cb, start, memory_order_relaxed);
+    if (previous && start > previous) aa_atomic_max(&g_aa_max_gap_ns, start - previous);
     if (g_paused) memset(data, 0, sizeof(float) * 2 * (size_t)frames);
     else mix((float *)data, (uint32_t)frames);
+    aa_atomic_max(&g_aa_max_work_ns, ds_now_ns() - start);
+    atomic_fetch_add_explicit(&g_aa_cb_count, 1, memory_order_relaxed);
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 static void aa_err(AAudioStream *s, void *u, aaudio_result_t err) {
@@ -298,17 +310,23 @@ static int open_output_mode(int use_none) {
     /* Keep the device queue short: the previous 2400-frame floor added 50 ms
      * of avoidable latency at 48 kHz. Three hardware bursts provide modest
      * scheduling headroom without masking real underruns with a long queue. */
-    int32_t want = burst > 0 ? burst * 3 : 960;
-    int32_t min_want = burst > 0 ? burst * 2 : 480;
+    /* AC2's guest audio producer can be delayed by long game frames and the
+     * serialized guest-machine lock. A 3-burst queue (6 ms on this device)
+     * is too small to absorb those stalls even when the AAudio xrun counter
+     * remains zero. Target ~24 ms, with a 16 ms floor, bounded by device capacity. */
+    int32_t want = burst > 0 ? burst * 8 : 1152;
+    int32_t min_want = burst > 0 ? burst * 6 : 768;
+    if (want < 1152) want = 1152;
+    if (min_want < 768) min_want = 768;
     if (want < min_want) want = min_want;
     if (cap > 0 && want > cap) want = cap;
-    AAudioStream_setBufferSizeInFrames(st, want);
+    int32_t actual = AAudioStream_setBufferSizeInFrames(st, want);
     if (AAudioStream_requestStart(st) != AAUDIO_OK) { AAudioStream_close(st); return 0; }
     g_aa = st;
     g_aa_last_cb = ds_now_ns();
     TM_INFO("DirectSound: AAudio output %d Hz stereo float (mode=%s burst=%d buf=%d cap=%d)",
             AAudioStream_getSampleRate(st), use_none ? "NONE" : "LOW_LATENCY", burst,
-            AAudioStream_getBufferSizeInFrames(st), cap);
+            actual, cap);
     return 1;
 }
 static int open_output(void) {
@@ -339,8 +357,12 @@ static void *supervisor_main(void *arg) {
                 int32_t xruns = AAudioStream_getXRunCount(g_aa);
                 int32_t queued = AAudioStream_getBufferSizeInFrames(g_aa);
                 int32_t rate = AAudioStream_getSampleRate(g_aa);
-                TM_INFO("DirectSound: AAudio health xruns=%d queued=%d frames (%.1f ms)",
-                        xruns, queued, rate > 0 ? queued * 1000.0 / rate : 0.0);
+                uint64_t max_gap = atomic_exchange_explicit(&g_aa_max_gap_ns, 0, memory_order_relaxed);
+                uint64_t max_work = atomic_exchange_explicit(&g_aa_max_work_ns, 0, memory_order_relaxed);
+                uint32_t callbacks = atomic_exchange_explicit(&g_aa_cb_count, 0, memory_order_relaxed);
+                TM_INFO("DirectSound: AAudio health xruns=%d queued=%d frames (%.1f ms) callbacks=%u max_gap=%.2f ms max_mix=%.2f ms",
+                        xruns, queued, rate > 0 ? queued * 1000.0 / rate : 0.0, callbacks,
+                        max_gap / 1e6, max_work / 1e6);
                 next_health_report = now + 10000000000ull;
             }
         }
