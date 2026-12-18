@@ -63,16 +63,12 @@ static _Atomic int g_output_rate = MIX_RATE;
 
 typedef struct { float x, y, z; } vec3;
 
-/* Unlock publishes immutable, page-shared PCM snapshots. A streaming game may
- * unlock dozens of small chunks per frame; cloning the complete 115 KB buffer
- * on every unlock caused hundreds of MB/s of needless copying and allocator
- * churn. Copy-on-write 4 KB pages keep callback snapshots immutable while only
- * the pages touched by the guest producer are copied. */
-#define DS_PCM_PAGE_SHIFT 12u
-#define DS_PCM_PAGE_SIZE (1u << DS_PCM_PAGE_SHIFT)
-#define DS_PCM_PAGE_MASK (DS_PCM_PAGE_SIZE - 1u)
-typedef struct ds_pcm_page { int refs; uint8_t samples[DS_PCM_PAGE_SIZE]; } ds_pcm_page;
-typedef struct ds_pcm { int refs; uint32_t page_count; ds_pcm_page *pages[]; } ds_pcm;
+/* Unlock publishes immutable PCM snapshots. The mixer keeps a reference to
+ * one complete snapshot while mixing; guest writes are copied into a fresh
+ * contiguous snapshot before publication. The buffers used by AC2 are small
+ * enough that this simpler representation is preferable to page-level COW:
+ * it avoids page-boundary and per-page reference-count complexity. */
+typedef struct ds_pcm { int refs; uint8_t samples[]; } ds_pcm;
 typedef struct { uint32_t va, bytes; int refs; ds_pcm *pcm; pthread_mutex_t pcm_mu; } ds_data;
 
 typedef struct ds_buffer {
@@ -83,18 +79,14 @@ typedef struct ds_buffer {
     ds_data *data;
     uint16_t channels, bits, block, format_tag;
     uint32_t rate, frequency, avg_bytes;
-    int32_t volume, pan;            /* hundredths of dB, -10000..0 / -10000..10000 */
-    double pos;                     /* play position in frames */
+    int32_t volume, pan;
+    double pos;
     int playing, looping;
-    /* 3D */
     uint32_t mode;
     vec3 position;
     float min_dist, max_dist;
-    /* notifications */
     uint32_t n_notify, notify_off[MAX_NOTIFY], notify_ev[MAX_NOTIFY];
-    uint32_t last_byte;             /* play cursor (bytes) at the previous mix, for crossings */
-    /* Streaming is detected from repeated writes while playing, not merely from two Locks.
-     * Static looping buffers must never be mistaken for a streaming ring buffer. */
+    uint32_t last_byte;
     uint64_t stream_window_ns;
     uint32_t stream_writes_window;
     int streaming;
@@ -103,14 +95,13 @@ typedef struct ds_buffer {
     uint64_t diag_max_unlock_gap_ns;
     uint32_t diag_unlocks_window, diag_underruns_window;
     double frames_since_unlock;
-    float env;                      /* smooth 4 ms fade-out / fade-in gain in [0, 1] */
+    float env;
     int underrun_active;
 } ds_buffer;
 
 static struct {
     pthread_mutex_t mu;
     ds_buffer *voices[MAX_VOICES];
-    /* listener */
     vec3 pos, front, top;
     float rolloff, distance_factor;
     int started;
@@ -132,88 +123,29 @@ static uint64_t ds_now_ns(void) {
 }
 
 static ds_pcm *pcm_create(uint32_t bytes, int silence8) {
-    uint32_t pages = (bytes + DS_PCM_PAGE_MASK) >> DS_PCM_PAGE_SHIFT;
-    ds_pcm *pcm = calloc(1, sizeof(*pcm) + (size_t)pages * sizeof(pcm->pages[0]));
+    ds_pcm *pcm = malloc(sizeof(*pcm) + bytes);
     if (!pcm) return NULL;
     pcm->refs = 1;
-    pcm->page_count = pages;
-    for (uint32_t i = 0; i < pages; i++) {
-        pcm->pages[i] = malloc(sizeof(ds_pcm_page));
-        if (!pcm->pages[i]) {
-            for (uint32_t j = 0; j < i; j++) free(pcm->pages[j]);
-            free(pcm);
-            return NULL;
-        }
-        pcm->pages[i]->refs = 1;
-        memset(pcm->pages[i]->samples, silence8 ? 0x80 : 0, DS_PCM_PAGE_SIZE);
-    }
+    memset(pcm->samples, silence8 ? 0x80 : 0, bytes);
     return pcm;
 }
 
 static void pcm_unref(ds_pcm *pcm) {
-    if (!pcm || __atomic_sub_fetch(&pcm->refs, 1, __ATOMIC_ACQ_REL) != 0) return;
-    for (uint32_t i = 0; i < pcm->page_count; i++) {
-        ds_pcm_page *page = pcm->pages[i];
-        if (__atomic_sub_fetch(&page->refs, 1, __ATOMIC_ACQ_REL) == 0) free(page);
-    }
-    free(pcm);
+    if (pcm && __atomic_sub_fetch(&pcm->refs, 1, __ATOMIC_ACQ_REL) == 0)
+        free(pcm);
 }
 
 static ds_pcm *pcm_clone_patch(ds_pcm *old, uint32_t bytes,
                                uint32_t o1, uint32_t p1, uint32_t n1,
                                uint32_t o2, uint32_t p2, uint32_t n2) {
     if (!old) return NULL;
-    ds_pcm *next = malloc(sizeof(*next) + (size_t)old->page_count * sizeof(next->pages[0]));
+    ds_pcm *next = malloc(sizeof(*next) + bytes);
     if (!next) return NULL;
     next->refs = 1;
-    next->page_count = old->page_count;
-    for (uint32_t i = 0; i < old->page_count; i++) {
-        next->pages[i] = old->pages[i];
-        __atomic_add_fetch(&next->pages[i]->refs, 1, __ATOMIC_RELAXED);
-    }
-
-    /* Clone each touched page once, then apply the one or two Lock regions. */
-    const uint32_t offs[2] = { o1, o2 }, ptrs[2] = { p1, p2 }, lens[2] = { n1, n2 };
-    for (int r = 0; r < 2; r++) {
-        if (!lens[r]) continue;
-        uint32_t first = offs[r] >> DS_PCM_PAGE_SHIFT;
-        uint32_t last = (offs[r] + lens[r] - 1u) >> DS_PCM_PAGE_SHIFT;
-        for (uint32_t i = first; i <= last; i++) {
-            /* Pointer inequality means this page was already cloned for the
-             * other Lock segment; no fixed upper limit on buffer page count. */
-            if (next->pages[i] == old->pages[i]) {
-                ds_pcm_page *copy = malloc(sizeof(*copy));
-                if (!copy) { pcm_unref(next); return NULL; }
-                copy->refs = 1;
-                memcpy(copy->samples, next->pages[i]->samples, DS_PCM_PAGE_SIZE);
-                ds_pcm_page *shared = next->pages[i];
-                next->pages[i] = copy;
-                if (__atomic_sub_fetch(&shared->refs, 1, __ATOMIC_ACQ_REL) == 0) free(shared);
-            }
-        }
-        uint32_t done = 0;
-        while (done < lens[r]) {
-            uint32_t off = offs[r] + done;
-            uint32_t page = off >> DS_PCM_PAGE_SHIFT;
-            uint32_t in_page = off & DS_PCM_PAGE_MASK;
-            uint32_t chunk = DS_PCM_PAGE_SIZE - in_page;
-            if (chunk > lens[r] - done) chunk = lens[r] - done;
-            memcpy(next->pages[page]->samples + in_page, G2H(ptrs[r] + done), chunk);
-            done += chunk;
-        }
-    }
-    (void)bytes;
+    memcpy(next->samples, old->samples, bytes);
+    if (n1) memcpy(next->samples + o1, G2H(p1), n1);
+    if (n2) memcpy(next->samples + o2, G2H(p2), n2);
     return next;
-}
-
-static uint8_t pcm_read8(const ds_pcm *pcm, uint32_t off) {
-    return pcm->pages[off >> DS_PCM_PAGE_SHIFT]->samples[off & DS_PCM_PAGE_MASK];
-}
-
-static int16_t pcm_read16(const ds_pcm *pcm, uint32_t off) {
-    int16_t value;
-    memcpy(&value, pcm->pages[off >> DS_PCM_PAGE_SHIFT]->samples + (off & DS_PCM_PAGE_MASK), sizeof(value));
-    return value;
 }
 
 
@@ -226,8 +158,10 @@ static void signal_event(uint32_t h) {
 static float sample_at(const ds_pcm *pcm, const uint8_t *d, uint32_t frame, int ch, const ds_buffer *b) {
     uint32_t off = frame * b->block + (uint32_t)(ch < b->channels ? ch : 0) * (b->bits / 8u);
     if (pcm) {
-        if (b->bits == 8) return ((int)pcm_read8(pcm, off) - 128) / 128.0f;
-        return pcm_read16(pcm, off) / 32768.0f;
+        if (b->bits == 8) return ((int)pcm->samples[off] - 128) / 128.0f;
+        int16_t value;
+        memcpy(&value, pcm->samples + off, sizeof(value));
+        return value / 32768.0f;
     }
     if (b->bits == 8) return ((int)d[off] - 128) / 128.0f;
     int16_t value; memcpy(&value, d + off, 2); return value / 32768.0f;
