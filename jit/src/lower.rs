@@ -1263,7 +1263,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         let cnt = self.b.ins().load(types::I32, mf_trusted(), self.cpu, 72); // c_backedges
         let ncnt = self.b.ins().iadd_imm(cnt, 1);
         self.b.ins().store(mf_trusted(), ncnt, self.cpu, 72);
-        let masked = self.b.ins().band_imm(ncnt, 0x0F);
+        let masked = self.b.ins().band_imm(ncnt, 0x7F);
         let do_yield = self.b.create_block();
         let cont = self.b.create_block();
         self.b.ins().brif(masked, cont, &[], do_yield, &[]);
